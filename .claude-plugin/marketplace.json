@@ -1,0 +1,17 @@
+{
+  "name": "context-kit",
+  "owner": {
+    "name": "aahlijia"
+  },
+  "metadata": {
+    "description": "/save and /load commands for long-term project memory in .memories/."
+  },
+  "plugins": [
+    {
+      "name": "context-kit",
+      "source": "./",
+      "description": "Long-term project memory for Claude Code: /save folds what a session learned into .memories/ in place, /load restores it with a git freshness check, and a SessionStart hook injects a short digest.",
+      "version": "3.0.0"
+    }
+  ]
+}

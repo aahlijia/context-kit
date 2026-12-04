@@ -1,0 +1,17 @@
+{
+  "description": "Inject a short project-memory digest at session start, after /clear, and after compaction",
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "startup|resume|clear|compact",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/scripts/memory-context.sh\" digest",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}

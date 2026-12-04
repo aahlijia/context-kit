@@ -1,0 +1,9 @@
+# Source talks: kept locally, not published (third-party transcripts).
+transcripts/
+
+.DS_Store
+__pycache__/
+.venv/
+.pytest_cache/
+.ruff_cache/
+.superpowers/

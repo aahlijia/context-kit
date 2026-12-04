@@ -1,0 +1,134 @@
+---
+name: save
+description: Update this project's memories in .memories/ in place with what this session learned (current state, decisions, gotchas), so /load can restore long-term project context.
+argument-hint: "[note about this session]"
+allowed-tools: Bash(${CLAUDE_PLUGIN_ROOT}/scripts/memory-context.sh *)
+---
+
+# Save
+
+Fold what this session learned into the project's memory. Long-term
+knowledge, updated in place: no dated snapshot files. For a detailed
+mid-task handoff, `/save-session` is the separate tool.
+
+Session ID: ${CLAUDE_SESSION_ID}
+Note from the user: $ARGUMENTS
+
+## Context (already gathered)
+
+```!
+${CLAUDE_PLUGIN_ROOT}/scripts/memory-context.sh save
+```
+
+That's the repo, memory folder and files, last saved HEAD, commits,
+files changed and working-tree changes since, existing decision
+headings, the gotcha count, and the current `current_state` and
+`session_log`. Don't re-run any of it, and don't Read those two files:
+they're above in full.
+
+## What goes where
+
+Memories live in `<repo>/.memories/<name>.md`:
+
+| Memory | Contents | On save | Committed? |
+|---|---|---|---|
+| `current_state` | In flight, next steps, blockers, open questions | Rewrite | No (`.gitignore`d) |
+| `session_log` | Last 10 saves | Prepend, trim to 10 | No (`.gitignore`d) |
+| `decisions` | Dated decisions with why and what was rejected | Append, mark superseded | Yes |
+| `gotchas` | Non-obvious traps, each with its fix | Append, drop obsolete, cap ~30 | Yes |
+| `<topic>` | Durable notes on one area that fit nowhere else | Edit when it changes | Yes |
+
+**Not here:** overview, layout, build/test commands, conventions, and
+"definition of done". Those belong in the repo's `CLAUDE.md`, which
+Claude Code loads on its own. Also not here: user preferences (native
+memory) or anything dekko can derive (signatures, call graphs).
+
+## Process
+
+### 1. Status
+
+- **`STATUS: migrate`** → Read
+  `${CLAUDE_PLUGIN_ROOT}/references/migrate-from-serena.md` and follow
+  it first, then continue here.
+- **`STATUS: first save`** → create `.memories/` with a `.gitignore`
+  holding `current_state.md` and `session_log.md`. Write only the
+  memories this session has real content for. Don't pad.
+
+### 2. Review the session
+
+What was built, decided, learned, broken, and what's left. Check it
+against the commits, changed files and git status above: they're the
+ground truth when this session's context is long or was compacted.
+Anything claimed as done should show up there.
+
+### 3. Write
+
+- **`current_state`**: rewrite it from the copy above (under ~60
+  lines) with a Bash heredoc (`cat > … <<'EOF'`), no Read first:
+
+  ```markdown
+  # Current State
+
+  _Last saved: YYYY-MM-DD (session <id>)_
+
+  ## In flight
+  - ...
+
+  ## Next steps
+  1. ...
+
+  ## Blockers / open questions
+  - ...
+  ```
+
+  Keep the `## Next steps` and `## Blockers` headings exactly: the
+  session-start digest reads them.
+
+- **`decisions`**: only real choices between options that a future
+  session could second-guess, not routine implementation. Check the
+  headings above for duplicates. Append new entries at the end, oldest
+  first, with a Bash heredoc (`cat >> … <<'EOF'`), so the file doesn't
+  have to be read:
+
+  ```markdown
+  ### YYYY-MM-DD: <decision in one line>
+  - **Why:** ...
+  - **Rejected:** <alternatives and why>, if any were discussed
+  ```
+
+  If a new decision reverses an old heading, Read the file and append
+  `**Superseded YYYY-MM-DD:** <what replaced it>` to the old entry. Past
+  ~40 entries, fold the oldest into an `## Earlier decisions (summary)`
+  paragraph at the top, keeping dates.
+
+- **`gotchas`**: append one bullet per new trap (symptom plus fix) the
+  same way. Read the file only to remove a gotcha this session proved
+  obsolete, or when the count is past ~30 and needs consolidating.
+
+- **`session_log`**: rewrite it the same way, new entry first, keeping
+  the newest 10 from the copy above:
+
+  ```markdown
+  - YYYY-MM-DD | <short HEAD> | session <id> | <one-line summary, with the user's note if given>
+  ```
+
+  Use `n/a` for HEAD outside git. Mention a migration if this save did
+  one.
+
+- **Wrong facts**: if this session proved any memory wrong, fix or
+  remove it. Stale memory is worse than none.
+
+### 4. Report
+
+A short list of the memories that changed, one line each. No dumps.
+
+Then, only if relevant:
+
+- **Suggested `CLAUDE.md` updates**: when this session changed or
+  established something `CLAUDE.md` should hold (a command, layout,
+  convention, done-checklist item), list the exact additions. Edit
+  `CLAUDE.md` only if the user says yes.
+- **Migration notes**: what was folded, what was left out, and that
+  `.serena/memories/` can be deleted once the user has checked.
+- **`/save-session`**: suggest it in one line when stopping mid-task with
+  lots of in-flight detail.

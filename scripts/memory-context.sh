@@ -1,0 +1,197 @@
+#!/usr/bin/env bash
+# Gather project-memory context in one pass, so /load, /save and the
+# SessionStart hook never spend model round trips on ls/cat/git.
+#
+# Usage: memory-context.sh digest|load|save
+#   digest  short brief for the SessionStart hook (silent when no memory)
+#   load    metadata plus the core memories, for /load
+#   save    metadata, git state and the two files /save rewrites
+#
+# Plain bash 3.2 (stock macOS). Never fails loudly: a hook that errors
+# would only add noise to every session.
+
+set -u
+
+mode="${1:-load}"
+cd "${CLAUDE_PROJECT_DIR:-$PWD}" 2>/dev/null || exit 0
+
+in_git=0
+git rev-parse --git-dir >/dev/null 2>&1 && in_git=1
+repo="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
+
+has_memories() {
+    [ -n "$(find "$1" -name '*.md' 2>/dev/null | head -1)" ]
+}
+
+# Where memories live: .memories/, or the legacy Serena folder. An empty
+# folder doesn't count (Serena creates .serena/memories/ on activation).
+dir=""
+legacy=0
+if has_memories "$repo/.memories"; then
+    dir="$repo/.memories"
+elif has_memories "$repo/.serena/memories"; then
+    dir="$repo/.serena/memories"
+    legacy=1
+fi
+
+# Top session_log entry: "- DATE | SHA | session ID | summary".
+last_line=""
+[ -n "$dir" ] && last_line="$(grep -m1 '^- ' "$dir/session_log.md" 2>/dev/null)"
+last_date="$(printf '%s' "$last_line" | awk -F' [|] ' '{sub(/^- /, "", $1); print $1}')"
+last_sha="$(printf '%s' "$last_line" | awk -F' [|] ' '{print $2}' | tr -d ' ')"
+
+freshness() {
+    if [ "$in_git" -eq 0 ] || [ -z "$last_sha" ] || [ "$last_sha" = "n/a" ]; then
+        echo "no saved HEAD to compare"
+    elif ! git cat-file -e "$last_sha^{commit}" 2>/dev/null; then
+        echo "saved HEAD $last_sha is not in history (rebased or force-pushed?)"
+    elif ! git merge-base --is-ancestor "$last_sha" HEAD 2>/dev/null; then
+        echo "saved HEAD $last_sha is not an ancestor of HEAD (other branch or rewritten history)"
+    else
+        n="$(git rev-list --count "$last_sha..HEAD")"
+        if [ "$n" -eq 0 ]; then echo "up to date"; else echo "$n commits since last save"; fi
+    fi
+}
+
+commits_since() {
+    case "$(freshness)" in
+        *"commits since"*) git log --oneline -n "$1" "$last_sha..HEAD" | sed 's/^/  /' ;;
+    esac
+}
+
+# Body of one "## Heading" section of a memory file, blank lines dropped.
+section() {
+    awk -v h="## $2" 'index($0, h) == 1 {f = 1; next} /^## /{f = 0} f && NF' "$1" 2>/dev/null
+}
+
+# Newest ECC /save-session handoff, if it's dated after the last save.
+newer_handoff() {
+    common="$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null)"
+    if [ -n "$common" ]; then
+        project="$(basename "$(dirname "$common")")"
+    else
+        project="$(basename "$PWD")"
+    fi
+    newest="$(ls -t "$HOME/.claude/session-data/$project"/*.tmp 2>/dev/null | head -1)"
+    [ -z "$newest" ] && return
+    file_date="$(basename "$newest" | cut -c1-10)"
+    if [ -z "$last_date" ] || [ "$file_date" \> "$last_date" ]; then
+        echo "$newest"
+    fi
+}
+
+# One line of purpose, so /load never has to Read CLAUDE.md or the README
+# just to label the brief: the first non-heading, non-blank line.
+purpose() {
+    for f in "$repo/CLAUDE.md" "$repo/README.md"; do
+        line="$(grep -v -m1 -e '^#' -e '^[[:space:]]*$' -e '^@' -e '^>' "$f" 2>/dev/null | cut -c1-160)"
+        if [ -n "$line" ]; then echo "$line"; return; fi
+    done
+}
+
+# Gotcha titles with their line numbers, so /load costs a few hundred bytes
+# per trap instead of the whole file; the body is one sed -n away.
+gotcha_titles() {
+    [ -f "$dir/gotchas.md" ] || return
+    echo
+    echo "=== gotchas.md (titles; read one with sed -n 'N,Np' ${dir#"$repo"/}/gotchas.md) ==="
+    awk '/^- /{t = $0; if (match(t, /\*\*[^*]+\*\*/)) t = substr(t, RSTART + 2, RLENGTH - 4); else t = substr(t, 3, 100); print NR ": " t}' "$dir/gotchas.md"
+}
+
+show() {
+    [ -f "$dir/$1" ] || return
+    echo
+    echo "=== $1 ==="
+    cat "$dir/$1"
+}
+
+header() {
+    echo "REPO: $repo"
+    if [ -z "$dir" ]; then
+        echo "MEMORY: none"
+    elif [ "$legacy" -eq 1 ]; then
+        echo "MEMORY: $dir (legacy Serena, read-only until /save migrates it)"
+    else
+        echo "MEMORY: $dir"
+    fi
+    if [ -n "$dir" ]; then
+        echo "FILES:"
+        (cd "$dir" && find . -name '*.md' | sed 's|^\./||' | sort | while read -r f; do
+            echo "  $f ($(wc -l < "$f" | tr -d ' ') lines)"
+        done)
+    fi
+    echo "LAST SAVE: ${last_date:-never} | HEAD ${last_sha:-n/a} | $(freshness)"
+}
+
+digest() {
+    [ -z "$dir" ] && exit 0
+    state="$dir/current_state.md"
+    echo "[context-kit] Project memory for this repo is in ${dir#"$repo"/}/"
+    echo "Last /save: ${last_date:-never} ($(freshness))."
+    inflight="$(section "$state" "In flight" | head -6)"
+    next="$(section "$state" "Next steps" | head -8)"
+    blockers="$(section "$state" "Blockers" | head -5)"
+    [ -n "$inflight" ] && printf 'In flight:\n%s\n' "$inflight"
+    [ -n "$next" ] && printf 'Next steps:\n%s\n' "$next"
+    [ -n "$blockers" ] && printf 'Blockers / open questions:\n%s\n' "$blockers"
+    if [ "$legacy" -eq 1 ]; then
+        echo "These are legacy Serena memories: /load reads them, the next /save migrates them to .memories/."
+    fi
+    echo "/load adds gotchas, commits since the last save, and decisions by topic."
+}
+
+load() {
+    header
+    p="$(purpose)"
+    [ -n "$p" ] && echo "PURPOSE: $p"
+    commits_since 10
+    handoff="$(newer_handoff)"
+    [ -n "$handoff" ] && echo "NEWER HANDOFF: $handoff (run /resume-session for detail)"
+    [ -z "$dir" ] && return
+    show current_state.md
+    gotcha_titles
+    if [ -f "$dir/session_log.md" ]; then
+        echo
+        echo "=== session_log.md (top 3) ==="
+        grep '^- ' "$dir/session_log.md" | head -3
+    fi
+}
+
+save() {
+    header
+    if [ -z "$dir" ]; then
+        echo "STATUS: first save (create .memories/)"
+    elif [ "$legacy" -eq 1 ]; then
+        echo "STATUS: migrate (legacy Serena memories, no .memories/ yet)"
+    else
+        echo "STATUS: existing"
+    fi
+    if [ "$in_git" -eq 1 ]; then
+        echo "HEAD: $(git rev-parse --short HEAD 2>/dev/null || echo none) on $(git branch --show-current 2>/dev/null)"
+        echo "COMMITS SINCE LAST SAVE:"
+        commits_since 20
+        case "$(freshness)" in
+            *"commits since"*)
+                echo "FILES CHANGED SINCE LAST SAVE:"
+                git diff --stat=100 "$last_sha..HEAD" | tail -25 | sed 's/^/  /' ;;
+        esac
+        echo "GIT STATUS:"
+        git status --short | head -30 | sed 's/^/  /'
+    else
+        echo "HEAD: n/a (not a git repo)"
+    fi
+    if [ -n "$dir" ] && [ "$legacy" -eq 0 ]; then
+        echo "DECISION HEADINGS:"
+        grep '^### ' "$dir/decisions.md" 2>/dev/null | sed 's/^/  /'
+        echo "GOTCHAS: $(grep -c '^- ' "$dir/gotchas.md" 2>/dev/null || echo 0) bullets"
+        show current_state.md
+        show session_log.md
+    fi
+}
+
+case "$mode" in
+    digest) digest ;;
+    save) save ;;
+    *) load ;;
+esac
+exit 0

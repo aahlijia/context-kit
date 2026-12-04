@@ -1,0 +1,183 @@
+"""Behavior of scripts/memory-context.sh under stock /bin/bash."""
+
+import os
+import subprocess
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parent.parent
+SCRIPT = ROOT / "scripts" / "memory-context.sh"
+
+GIT_ENV = {
+    "GIT_AUTHOR_NAME": "t",
+    "GIT_AUTHOR_EMAIL": "t@example.com",
+    "GIT_COMMITTER_NAME": "t",
+    "GIT_COMMITTER_EMAIL": "t@example.com",
+    "GIT_CONFIG_GLOBAL": os.devnull,
+    "GIT_CONFIG_NOSYSTEM": "1",
+}
+
+STATE = """# Current State
+
+_Last saved: 2026-12-01 (session abc)_
+
+## In flight
+- wiring the parser
+
+## Next steps
+1. ship it
+
+## Blockers / open questions
+- none yet
+"""
+
+
+def git(repo: Path, *args: str) -> str:
+    """Run git in repo with an isolated config and return stdout."""
+    result = subprocess.run(
+        ["git", *args],
+        cwd=repo,
+        env={**os.environ, **GIT_ENV},
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+
+    return result.stdout.strip()
+
+
+def commit(repo: Path, name: str) -> str:
+    """Commit one new file and return the short HEAD."""
+    (repo / name).write_text(name)
+    git(repo, "add", name)
+    git(repo, "commit", "-q", "-m", f"add {name}")
+
+    return git(repo, "rev-parse", "--short", "HEAD")
+
+
+def run(repo: Path, *args: str) -> str:
+    """Run the script in repo with an empty HOME and return stdout."""
+    env = {
+        **os.environ,
+        **GIT_ENV,
+        "CLAUDE_PROJECT_DIR": str(repo),
+        "HOME": str(repo.parent),
+    }
+    result = subprocess.run(
+        ["/bin/bash", str(SCRIPT), *args],
+        cwd=repo,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+
+    return result.stdout
+
+
+def write_memory(repo: Path, name: str, text: str) -> None:
+    """Write one file into the repo's .memories folder."""
+    folder = repo / ".memories"
+    folder.mkdir(exist_ok=True)
+    (folder / name).write_text(text)
+
+
+def saved_at(repo: Path, sha: str) -> None:
+    """Record a save at sha as the top session_log entry."""
+    write_memory(
+        repo,
+        "session_log.md",
+        f"- 2026-12-01 | {sha} | session abc | summary\n",
+    )
+
+
+@pytest.fixture
+def repo(tmp_path: Path) -> Path:
+    """A git repo with one commit on main."""
+    path = tmp_path / "repo"
+    path.mkdir()
+    git(path, "init", "-q", "-b", "main")
+    commit(path, "a.txt")
+
+    return path
+
+
+def test_digest_is_silent_without_memory(repo: Path) -> None:
+    assert run(repo, "digest") == ""
+
+
+def test_digest_points_at_the_memory_folder(repo: Path) -> None:
+    write_memory(repo, "current_state.md", STATE)
+
+    first_line = run(repo, "digest").splitlines()[0]
+
+    assert first_line.endswith("is in .memories/")
+
+
+def test_digest_prints_the_three_state_sections(repo: Path) -> None:
+    write_memory(repo, "current_state.md", STATE)
+
+    out = run(repo, "digest")
+
+    assert "In flight:\n- wiring the parser\n" in out
+    assert "Next steps:\n1. ship it\n" in out
+    assert "Blockers / open questions:\n- none yet\n" in out
+
+
+def test_digest_caps_in_flight_at_six_lines(repo: Path) -> None:
+    items = "".join(f"- item {n}\n" for n in range(1, 9))
+    write_memory(repo, "current_state.md", f"## In flight\n{items}")
+
+    out = run(repo, "digest")
+
+    assert "- item 6\n" in out
+    assert "- item 7" not in out
+
+
+def test_freshness_up_to_date_when_saved_head_is_head(repo: Path) -> None:
+    saved_at(repo, git(repo, "rev-parse", "--short", "HEAD"))
+
+    assert "(up to date)" in run(repo, "digest")
+
+
+def test_freshness_counts_commits_since_the_save(repo: Path) -> None:
+    saved_at(repo, git(repo, "rev-parse", "--short", "HEAD"))
+    commit(repo, "b.txt")
+    commit(repo, "c.txt")
+
+    assert "(2 commits since last save)" in run(repo, "digest")
+
+
+def test_freshness_flags_a_saved_head_missing_from_history(
+    repo: Path,
+) -> None:
+    saved_at(repo, "deadbee")
+
+    assert "deadbee is not in history" in run(repo, "digest")
+
+
+def test_freshness_flags_a_saved_head_on_another_branch(repo: Path) -> None:
+    git(repo, "checkout", "-q", "-b", "side")
+    side = commit(repo, "side.txt")
+    git(repo, "checkout", "-q", "main")
+    saved_at(repo, side)
+
+    assert f"{side} is not an ancestor of HEAD" in run(repo, "digest")
+
+
+def test_freshness_without_a_save_has_nothing_to_compare(repo: Path) -> None:
+    write_memory(repo, "current_state.md", STATE)
+
+    assert "never (no saved HEAD to compare)" in run(repo, "digest")
+
+
+def test_load_is_the_default_mode(repo: Path) -> None:
+    out = run(repo)
+
+    assert out.startswith(f"REPO: {repo.resolve()}\n")
+    assert "MEMORY: none" in out
+
+
+def test_save_reports_a_first_save_without_memory(repo: Path) -> None:
+    assert "STATUS: first save" in run(repo, "save")

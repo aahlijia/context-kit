@@ -1,0 +1,36 @@
+[project]
+name = "context-kit"
+version = "3.0.0"
+description = "Claude Code plugin: repo setup, in-session project memory, and a dreaming pass over past transcripts."
+readme = "README.md"
+license = "MIT"
+# 3.9 on purpose: scripts/ must run on stock macOS python3 (3.9.6).
+requires-python = ">=3.9"
+dependencies = []
+
+[tool.uv]
+package = false
+
+[dependency-groups]
+dev = [
+    "pytest",
+    "ruff>=0.15.12",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 79
+target-version = "py39"
+
+[tool.ruff.lint]
+select = ["F", "E", "I"]
+extend-select = ["W", "C90", "N", "ANN", "B", "A", "C4", "PERF", "RUF"]
+ignore = ["I001", "ANN401", "B905", "PERF203", "RUF013"]
+
+[tool.ruff.lint.mccabe]
+max-complexity = 10
+
+[tool.ruff.format]
+docstring-code-format = true
