@@ -1,48 +1,45 @@
 # context-kit
 
-Long-term project memory for Claude Code:
+Claude Code is smart on day one and knows nothing about your repo. The
+gap closes when somebody writes down what it keeps getting wrong.
+context-kit is a Claude Code plugin that does the writing down, and
+asks you before it changes anything.
 
-- **`/save`** folds what this session learned into `.memories/`, updated
-  in place: current state, decisions, gotchas, and a rolling session log.
-- **`/load`** reads it back with a git freshness check and gives a short
-  brief.
-- **A SessionStart hook** puts a short digest (last save, commits
-  since, in flight, next steps, blockers) in context automatically, at
-  startup and again after `/clear` or compaction. Most sessions need
-  nothing more; `/load` adds gotchas, commits and decisions by topic.
+It does three jobs:
 
-It brings back the best part of SuperClaude's `/sc:save` and `/sc:load`:
-knowledge that builds up over months instead of a pile of dated
-snapshots. The reasoning is in [DESIGN.md](DESIGN.md).
+- **`/setup`** sorts a repo's instructions so every kind of fact has
+  one home, and `CLAUDE.md` stays short.
+- **`/save` and `/load`** keep long-term project memory in plain
+  markdown under `.memories/`. A SessionStart hook puts a short digest
+  of it in context for you.
+- **`/dream`** reads your past sessions in this repo, finds the
+  failures and corrections that keep coming back, and proposes fixes.
+  You accept or reject each one.
 
-## What's in here
+Everything it knows lives in your repo as markdown, in git. No server,
+no database, no MCP. The reasoning is in [DESIGN.md](DESIGN.md).
+
+## The loop
 
 ```
-context-kit/
-├── .claude-plugin/
-│   ├── plugin.json
-│   └── marketplace.json
-├── hooks/hooks.json                  # SessionStart digest
-├── scripts/memory-context.sh         # one-pass context gathering (hook, /load, /save)
-├── skills/
-│   ├── load/SKILL.md
-│   └── save/SKILL.md
-├── references/migrate-from-serena.md # read only when a migration is needed
-├── DESIGN.md
-└── README.md
+/setup  ->  work as usual  ->  /save         in the session
+               ^                 |
+     changes you accepted  <-  /dream        later, from the transcripts
 ```
 
-No MCP servers. Requires bash and, for the freshness check, git.
+| Situation | Run |
+|---|---|
+| First time in a repo | `/context-kit:setup` |
+| Starting a session | nothing (the digest is automatic), or `/load` for the full brief |
+| Starting on one specific area | `/load <topic>` |
+| Want every memory | `/load --full` |
+| Wrapping up a session | `/save` or `/save <note>` |
+| Sessions have piled up, or the same mistake keeps happening | `/context-kit:dream` |
+| Coming back to proposals you left open | `/context-kit:dream review` |
+| Need the full conversation behind a save | `claude --resume <session ID from session_log>` |
 
-## Cost
-
-| When | Tokens | Tool calls |
-|---|---|---|
-| Always on (two skill descriptions) | ~110 | 0 |
-| Session start, repo with memory | ~300-400 digest | 0 |
-| Session start, repo without memory | 0 | 0 |
-| `/load` | ~1.7k (prompt plus injected memory) | 0, plus extra reads for a topic or `--full` |
-| `/save` | ~2.3k (prompt plus injected state and git summary) | 0 reads, a few heredoc writes |
+The short names (`/setup`, `/dream`, `/save`, `/load`) work too, unless
+another plugin already uses one.
 
 ## Install
 
@@ -58,13 +55,12 @@ digest at session start:
 `claude plugin uninstall session-memory@session-memory`. Your existing
 `.memories/` folders work as they are.
 
-Start a new session. `/save` and `/load` should show up. If another
-command already uses one of those names, use `/context-kit:save` /
-`/context-kit:load`.
-
-Install it as a plugin, not by copying files into `~/.claude/commands/`:
-the skills and the hook call the bundled script through
+Install it as a plugin, not by copying files into `~/.claude/commands/`.
+The skills and the hook call the bundled scripts through
 `${CLAUDE_PLUGIN_ROOT}`, which only exists for plugins.
+
+Requires bash and git. `/dream` also needs `python3`, 3.9 or newer (the
+one that ships with macOS is enough). Nothing to `pip install`.
 
 **Updating later:**
 
@@ -73,11 +69,160 @@ git -C /path/to/context-kit pull
 claude plugin marketplace update context-kit
 ```
 
+## `/setup`: one home per fact
+
+A `CLAUDE.md` that grows for a year ends up holding everything. API
+rules, the release checklist, old decisions, a note about what you were
+doing last Tuesday. All of it loads into every session, and the longer
+it gets, the less of it Claude follows.
+
+`/setup` reads the file and proposes where each section belongs:
+
+| Kind of fact | Home |
+|---|---|
+| Overview, layout, commands, conventions | `CLAUDE.md`, under 200 lines |
+| Guidance for one part of the tree | `.claude/rules/<name>.md` with `paths:` |
+| A repeatable procedure | `.claude/skills/<name>/SKILL.md` |
+| Something that must happen every time | A hook in `.claude/settings.json` |
+| Decisions and traps | `.memories/decisions.md`, `.memories/gotchas.md` |
+| In-flight work | `.memories/current_state.md` |
+| Personal preferences | Claude Code's own auto memory |
+
+It shows the whole list first, applies only what you accept, and never
+commits. It also adds a short "Where context lives" section to
+`CLAUDE.md` so later sessions put new facts in the right place, and
+offers a permission rule that makes Claude ask before it edits
+`CLAUDE.md` or a rule file. Run it again any time. On a repo that is
+already sorted it reports nothing to change.
+
+Run it in an interactive session. Claude Code asks you before each
+write under `.claude/`, and that prompt can't be answered in headless
+mode.
+
+## `/save` and `/load`: project memory
+
+`/save` folds what a session learned into `.memories/`, updated in
+place. No pile of dated snapshots. `/load` reads it back, checks it
+against git, and gives a short brief.
+
+| File | Holds | In git? |
+|---|---|---|
+| `current_state.md` | In flight, next steps, blockers | No |
+| `session_log.md` | Last 10 saves: date, HEAD, session ID, summary | No |
+| `decisions.md` | Dated decisions, why, what was rejected | Yes |
+| `gotchas.md` | Traps and their fixes | Yes |
+| `<topic>.md` | Durable notes on one area | Yes |
+
+`/save` writes a `.memories/.gitignore` that keeps the two volatile
+files out of git. Committing them would conflict on every branch merge,
+and they're personal anyway. Decisions and gotchas travel with the
+repo. Want all of it private? Add `.memories/` to the repo's own
+`.gitignore`.
+
+The SessionStart hook prints the digest (last save, commits since, in
+flight, next steps, blockers) at startup and again after `/clear` or
+compaction. In a repo with no memory it prints nothing.
+
+## `/dream`: learn from past sessions
+
+Claude Code keeps a transcript of every session, then deletes it after
+30 days by default. Those transcripts hold the evidence of what goes
+wrong in your repo: the command that fails every time, the thing you
+had to say twice. `/dream` reads them before they're gone.
+
+What happens when you run it:
+
+1. A script turns each session into a digest of at most 6 KB: your
+   prompts, every failed, denied or rejected tool call with its error
+   and what worked next, interrupts, repeated commands, edited files.
+   Subagent sessions are included. Credentials are redacted before
+   anything is written.
+2. Read-only subagents read the digests and report patterns. They never
+   see the raw transcripts.
+3. Claude checks each pattern against the repo as it is today, picks
+   the right home for the fix, and writes a report to
+   `.memories/dream/<date>.md`.
+4. You go through the proposals. Accepted ones are applied to your
+   working tree. Rejected ones are remembered so they don't come back.
+
+A proposal looks like this:
+
+````markdown
+### 1. Use pnpm, not npm [pending]
+- **Target:** `CLAUDE.md`, `## Commands`
+- **Change:**
+  ```
+  - Use pnpm, never npm.
+  - Test: `pnpm install --frozen-lockfile && pnpm test`
+  ```
+- **Net lines:** +1 always-loaded
+- **Why:** `CLAUDE.md` tells sessions to run `npm test`, which keeps
+  failing, and the user has corrected this.
+- **Prevalence:** 4 of 6 sessions, counted
+- **Evidence:** `1a1b2c3d` 2026-11-21: "stop. this repo uses pnpm, never npm"
+````
+
+"Counted" means the script counted it. "Estimated" means a subagent
+did. A dream with no proposals is a normal result, and so is a report
+that mostly says "below threshold".
+
+**Steering it.** `.memories/dream-steering.md` has two headings.
+Rejections land under `## Ignore` on their own. Add lines under
+`## Focus on` yourself, or pass a focus for one run:
+`/context-kit:dream test failures`.
+
+**Running it unattended.**
+
+```sh
+claude -p "/context-kit:dream --report-only" --permission-mode acceptEdits
+```
+
+That writes the report and stops. Review it later with
+`/context-kit:dream review`.
+
+**The reminder.** Once ten sessions are newer than the last dream, the
+session-start digest adds one line saying so.
+
+### What `/dream` reads and writes
+
+- It reads `~/.claude/projects/<this repo>/`, plus the folders of
+  sessions started in a subfolder or worktree of the repo.
+- Until you accept a proposal it writes only inside `.memories/dream/`,
+  which ignores itself in git.
+- It never commits. It prints a commit message you can use.
+- Redaction is pattern matching (AWS and GitHub tokens, `sk-` keys,
+  bearer tokens, JWTs, private key blocks, `NAME=value` secrets,
+  passwords in URLs and flags). It will miss a secret with no
+  recognizable shape, so treat `.memories/dream/` as private and read a
+  proposal before you accept it.
+- A session is read up to its first `/dream` run and no further, so a
+  dream never studies itself.
+- The transcript format belongs to Claude Code and can change. The
+  script prints a warning when what it reads stops looking like a
+  transcript.
+
+## Cost
+
+| When | Tokens | Tool calls |
+|---|---|---|
+| Always on | ~110 for the two skill descriptions, plus one line for the dream subagent | 0 |
+| Session start, repo with memory | ~300-400 digest | 0 |
+| Session start, repo without memory | 0 | 0 |
+| `/load` | ~1.7k (prompt plus injected memory) | 0, plus extra reads for a topic or `--full` |
+| `/save` | ~2.3k (prompt plus injected state and git summary) | 0 reads, a few heredoc writes |
+
+`/setup` and `/dream` only cost something when you run them, and their
+descriptions aren't loaded into context. On Sonnet, proposing moves for
+a 282-line `CLAUDE.md` cost about 11 cents, and a dream over six short
+sessions about 18 cents. A dream grows with the number of sessions:
+each batch of 20 digests is one more subagent.
+
 ### Recommended: one home for project state
 
 Claude Code's native auto memory will happily track project state too,
-and then you have two copies drifting apart. Add this to
-`~/.claude/CLAUDE.md` so each kind of fact has one home:
+and then you have two copies drifting apart. `/setup` adds the rule to
+the repo's `CLAUDE.md`. To apply it everywhere, add this to
+`~/.claude/CLAUDE.md`:
 
 ```markdown
 ## Project state lives in .memories/
@@ -89,38 +234,24 @@ Overview, layout, commands and conventions belong in the repo's
 CLAUDE.md.
 ```
 
-The rule lives in `CLAUDE.md` only; the digest doesn't repeat it.
+## What's in here
 
-## Usage
-
-| Situation | Run |
-|---|---|
-| First time in a repo | `/context-kit:setup` (interactive: Claude Code asks before each write under `.claude/`) |
-| Starting a session | nothing (the digest is automatic), or `/load` for the full brief |
-| Starting on one specific area | `/load <topic>` |
-| Want every memory | `/load --full` |
-| Wrapping up a session | `/save` or `/save <note>` |
-| Need the full conversation behind a save | `claude --resume <session ID from session_log>` |
-
-## What's stored where
-
-| File | Holds | In git? |
-|---|---|---|
-| `current_state.md` | In flight, next steps, blockers | No |
-| `session_log.md` | Last 10 saves: date, HEAD, session ID, summary | No |
-| `decisions.md` | Dated decisions, why, what was rejected | Yes |
-| `gotchas.md` | Traps and their fixes | Yes |
-| `<topic>.md` | Durable notes on one area | Yes |
-
-`/save` writes a `.memories/.gitignore` that keeps the two volatile files
-out of git. Committing them would conflict on every branch merge, and
-they're personal anyway. Decisions and gotchas travel with the repo. Want
-all of it private? Add `.memories/` to the repo's own `.gitignore`.
-
-Overview, layout, build commands and conventions **aren't** stored here.
-They belong in `CLAUDE.md`, which Claude Code loads on its own. When a
-session changes one of those, `/save` suggests the `CLAUDE.md` edit
-rather than duplicating it.
+```
+context-kit/
+├── .claude-plugin/                   # plugin.json, marketplace.json
+├── hooks/hooks.json                  # SessionStart digest
+├── scripts/
+│   ├── memory-context.sh             # one-pass context for the hook, /load, /save, /setup
+│   └── dream_digest.py               # transcripts -> redacted digests and an index
+├── skills/                           # setup, save, load, dream
+├── agents/dream-analyst.md           # read-only subagent used by /dream
+├── references/
+│   ├── homes.md                      # the table of homes, shared by /setup and /dream
+│   └── migrate-from-serena.md        # read only when a migration is needed
+├── tests/                            # pytest, for both scripts
+├── DESIGN.md
+└── README.md
+```
 
 ## Coming from the Serena version
 
@@ -140,7 +271,26 @@ If you only used Serena for this, remove it afterwards:
 
 ## Works alongside (optional)
 
+- **Claude Code's own tools.** `/init` writes a first `CLAUDE.md`,
+  `/doctor prompt-audit` finds stale or conflicting instructions,
+  `/skill-doctor` shows what each skill costs, `/fewer-permission-prompts`
+  builds an allowlist, and the `skill-creator` skill builds and tests a
+  skill that `/dream` proposes. context-kit points at them instead of
+  rebuilding them.
 - **ECC's `/save-session` and `/resume-session`**: detailed per-session
   handoffs. `/load` flags a handoff that's newer than the last save, and
   its bootstrap can build memory from old handoffs.
 - **dekko** owns symbols and call graphs, so memory never stores them.
+
+## Development
+
+```sh
+uv run pytest -q
+uv run ruff check . && uv run ruff format --check .
+claude plugin validate . --strict
+```
+
+The tests run `memory-context.sh` under stock `/bin/bash` in temporary
+git repos, and run `dream_digest.py` against transcripts built in code.
+Try a change without installing it:
+`claude --plugin-dir /path/to/context-kit`.
