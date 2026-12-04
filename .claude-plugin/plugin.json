@@ -1,7 +1,7 @@
 {
   "name": "context-kit",
-  "version": "3.0.0",
-  "description": "Long-term project memory for Claude Code: /save folds what a session learned into .memories/ in place, /load restores it with a git freshness check, and a SessionStart hook injects a short digest.",
+  "version": "3.1.0",
+  "description": "Set up a repo for Claude Code and keep its project memory: /setup gives each kind of fact one home, /save and /load maintain .memories/, and a SessionStart hook injects a short digest.",
   "author": {
     "name": "aahlijia"
   },
@@ -9,6 +9,7 @@
   "keywords": [
     "memory",
     "session",
-    "context"
+    "context",
+    "setup"
   ]
 }

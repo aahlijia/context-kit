@@ -1,6 +1,7 @@
 [project]
 name = "context-kit"
-version = "3.0.0"
+# Not a package: the plugin version lives in .claude-plugin/plugin.json.
+version = "0.0.0"
 description = "Claude Code plugin: repo setup, in-session project memory, and a dreaming pass over past transcripts."
 readme = "README.md"
 license = "MIT"
@@ -10,6 +11,10 @@ dependencies = []
 
 [tool.uv]
 package = false
+
+[tool.pyright]
+venvPath = "."
+venv = ".venv"
 
 [dependency-groups]
 dev = [

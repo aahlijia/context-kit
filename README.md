@@ -95,6 +95,7 @@ The rule lives in `CLAUDE.md` only; the digest doesn't repeat it.
 
 | Situation | Run |
 |---|---|
+| First time in a repo | `/context-kit:setup` (interactive: Claude Code asks before each write under `.claude/`) |
 | Starting a session | nothing (the digest is automatic), or `/load` for the full brief |
 | Starting on one specific area | `/load <topic>` |
 | Want every memory | `/load --full` |

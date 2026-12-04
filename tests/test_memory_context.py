@@ -1,6 +1,7 @@
 """Behavior of scripts/memory-context.sh under stock /bin/bash."""
 
 import os
+import re
 import subprocess
 from pathlib import Path
 
@@ -181,3 +182,107 @@ def test_load_is_the_default_mode(repo: Path) -> None:
 
 def test_save_reports_a_first_save_without_memory(repo: Path) -> None:
     assert "STATUS: first save" in run(repo, "save")
+
+
+def project_slug(repo: Path) -> str:
+    """Claude Code's folder name for a project path."""
+    return re.sub(r"[^A-Za-z0-9]", "-", str(repo.resolve()))
+
+
+def write_rule(repo: Path, name: str, text: str) -> None:
+    """Write one file into the repo's .claude/rules folder."""
+    path = repo / ".claude" / "rules" / name
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text)
+
+
+def test_audit_starts_with_the_repo_header(repo: Path) -> None:
+    assert run(repo, "audit").startswith(f"REPO: {repo.resolve()}\n")
+
+
+def test_audit_reports_a_missing_claude_md(repo: Path) -> None:
+    assert "CLAUDE.md: none\n" in run(repo, "audit")
+
+
+def test_audit_counts_claude_md_lines(repo: Path) -> None:
+    (repo / "CLAUDE.md").write_text("# App\n\none\ntwo\n")
+
+    assert "CLAUDE.md: CLAUDE.md (4 lines)\n" in run(repo, "audit")
+
+
+def test_audit_finds_claude_md_inside_dot_claude(repo: Path) -> None:
+    (repo / ".claude").mkdir()
+    (repo / ".claude" / "CLAUDE.md").write_text("# App\n")
+
+    assert "CLAUDE.md: .claude/CLAUDE.md (1 lines)\n" in run(repo, "audit")
+
+
+def test_audit_reports_the_homes_block_absent(repo: Path) -> None:
+    (repo / "CLAUDE.md").write_text("# App\n")
+
+    assert "HOMES BLOCK: absent\n" in run(repo, "audit")
+
+
+def test_audit_reports_the_homes_block_present(repo: Path) -> None:
+    (repo / "CLAUDE.md").write_text("# App\n\n## Where context lives\n")
+
+    assert "HOMES BLOCK: present\n" in run(repo, "audit")
+
+
+def test_audit_reports_no_rules(repo: Path) -> None:
+    assert "RULES: none\n" in run(repo, "audit")
+
+
+def test_audit_marks_rules_with_paths_frontmatter(repo: Path) -> None:
+    write_rule(repo, "api.md", '---\npaths:\n  - "src/api/**"\n---\nUse v2.\n')
+
+    assert "  api.md (paths: yes)\n" in run(repo, "audit")
+
+
+def test_audit_ignores_paths_outside_frontmatter(repo: Path) -> None:
+    write_rule(repo, "style.md", "# Style\n\npaths: are not set here\n")
+
+    assert "  style.md (paths: no)\n" in run(repo, "audit")
+
+
+def test_audit_reports_a_missing_memory_gitignore(repo: Path) -> None:
+    assert "MEMORY GITIGNORE: missing\n" in run(repo, "audit")
+
+
+def test_audit_reports_an_incomplete_memory_gitignore(repo: Path) -> None:
+    write_memory(repo, ".gitignore", "current_state.md\n")
+
+    assert "MEMORY GITIGNORE: incomplete\n" in run(repo, "audit")
+
+
+def test_audit_accepts_a_complete_memory_gitignore(repo: Path) -> None:
+    write_memory(repo, ".gitignore", "current_state.md\nsession_log.md\n")
+
+    assert "MEMORY GITIGNORE: ok\n" in run(repo, "audit")
+
+
+def test_audit_reports_ask_rules_absent(repo: Path) -> None:
+    assert "ASK RULES: absent\n" in run(repo, "audit")
+
+
+def test_audit_detects_ask_rules_for_claude_md(repo: Path) -> None:
+    (repo / ".claude").mkdir()
+    (repo / ".claude" / "settings.json").write_text(
+        '{"permissions": {"ask": ["Edit(/CLAUDE.md)"]}}\n'
+    )
+
+    assert "ASK RULES: present\n" in run(repo, "audit")
+
+
+def test_audit_reports_no_native_memory(repo: Path) -> None:
+    assert "NATIVE MEMORY: none\n" in run(repo, "audit")
+
+
+def test_audit_counts_native_memory_files(repo: Path) -> None:
+    home = repo.parent
+    memory = home / ".claude" / "projects" / project_slug(repo) / "memory"
+    memory.mkdir(parents=True)
+    (memory / "MEMORY.md").write_text("- index\n")
+    (memory / "feedback-tests.md").write_text("fact\n")
+
+    assert "NATIVE MEMORY: 2 files\n" in run(repo, "audit")

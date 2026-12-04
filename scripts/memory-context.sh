@@ -2,10 +2,11 @@
 # Gather project-memory context in one pass, so /load, /save and the
 # SessionStart hook never spend model round trips on ls/cat/git.
 #
-# Usage: memory-context.sh digest|load|save
+# Usage: memory-context.sh digest|load|save|audit
 #   digest  short brief for the SessionStart hook (silent when no memory)
 #   load    metadata plus the core memories, for /load
 #   save    metadata, git state and the two files /save rewrites
+#   audit   where this repo's context lives today, for /setup
 #
 # Plain bash 3.2 (stock macOS). Never fails loudly: a hook that errors
 # would only add noise to every session.
@@ -189,9 +190,94 @@ save() {
     fi
 }
 
+# Claude Code's per-project folder: the repo path with every character
+# that isn't a letter or digit replaced by a dash.
+project_dir() {
+    echo "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/projects/$(printf '%s' "$repo" | sed 's/[^A-Za-z0-9]/-/g')"
+}
+
+# "yes" when a rule file's frontmatter has a paths: key, else "no".
+has_paths() {
+    awk 'NR == 1 && $0 != "---" {exit}
+         NR > 1 && $0 == "---" {exit}
+         /^paths:/ {found = 1; exit}
+         END {print (found ? "yes" : "no")}' "$1"
+}
+
+audit_claude_md() {
+    md=""
+    for f in CLAUDE.md .claude/CLAUDE.md; do
+        if [ -f "$repo/$f" ]; then md="$f"; break; fi
+    done
+    if [ -z "$md" ]; then
+        echo "CLAUDE.md: none"
+        echo "HOMES BLOCK: absent"
+        return
+    fi
+    echo "CLAUDE.md: $md ($(wc -l < "$repo/$md" | tr -d ' ') lines)"
+    if grep -q '^## Where context lives' "$repo/$md"; then
+        echo "HOMES BLOCK: present"
+    else
+        echo "HOMES BLOCK: absent"
+    fi
+}
+
+audit_rules() {
+    rules="$(cd "$repo/.claude/rules" 2>/dev/null && find . -name '*.md' | sed 's|^\./||' | sort)"
+    if [ -z "$rules" ]; then
+        echo "RULES: none"
+        return
+    fi
+    echo "RULES:"
+    echo "$rules" | while read -r f; do
+        echo "  $f (paths: $(has_paths "$repo/.claude/rules/$f"))"
+    done
+}
+
+audit_memory_gitignore() {
+    ignore="$repo/.memories/.gitignore"
+    if [ ! -f "$ignore" ]; then
+        echo "MEMORY GITIGNORE: missing"
+    elif grep -qx 'current_state.md' "$ignore" && grep -qx 'session_log.md' "$ignore"; then
+        echo "MEMORY GITIGNORE: ok"
+    else
+        echo "MEMORY GITIGNORE: incomplete"
+    fi
+}
+
+# shortcut: a text match, not a JSON parse; upgrade if settings files
+# start mentioning CLAUDE.md in an "ask" list for some other reason.
+audit_ask_rules() {
+    settings="$repo/.claude/settings.json"
+    if grep -q '"ask"' "$settings" 2>/dev/null && grep -q 'CLAUDE\.md' "$settings" 2>/dev/null; then
+        echo "ASK RULES: present"
+    else
+        echo "ASK RULES: absent"
+    fi
+}
+
+audit_native_memory() {
+    n="$(find "$(project_dir)/memory" -name '*.md' 2>/dev/null | wc -l | tr -d ' ')"
+    if [ "$n" -eq 0 ]; then
+        echo "NATIVE MEMORY: none"
+    else
+        echo "NATIVE MEMORY: $n files"
+    fi
+}
+
+audit() {
+    header
+    audit_claude_md
+    audit_rules
+    audit_memory_gitignore
+    audit_ask_rules
+    audit_native_memory
+}
+
 case "$mode" in
     digest) digest ;;
     save) save ;;
+    audit) audit ;;
     *) load ;;
 esac
 exit 0

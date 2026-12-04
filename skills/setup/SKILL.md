@@ -1,0 +1,95 @@
+---
+name: setup
+description: Set this repository up for context-kit. Audits where its context lives today, then moves each kind of fact to its one home (lean CLAUDE.md, path-scoped rules, skills, hooks, .memories/). Run once per repo; safe to rerun.
+argument-hint: "[note, e.g. what to leave alone]"
+disable-model-invocation: true
+allowed-tools: Bash(${CLAUDE_PLUGIN_ROOT}/scripts/memory-context.sh *)
+---
+
+# Setup
+
+Give every kind of project fact one home, and keep what loads into every
+session small. Show the full list of proposed changes before making any,
+apply only the ones the user accepts, and never commit.
+
+Note from the user: $ARGUMENTS
+
+## Audit (already gathered)
+
+```!
+${CLAUDE_PLUGIN_ROOT}/scripts/memory-context.sh audit
+```
+
+## Homes
+
+| Kind of fact | Home | Format |
+|---|---|---|
+| Overview, layout, commands, conventions | `CLAUDE.md`, under 200 lines | Prose and short lists |
+| Guidance for one part of the tree | `.claude/rules/<name>.md` | Frontmatter `paths:` with globs. An existing nested `CLAUDE.md` in that directory is also fine: leave it |
+| A repeatable multi-step procedure | `.claude/skills/<name>/SKILL.md` | `name` and `description` frontmatter, steps in the body, scripts beside it |
+| Something that must happen every time | A hook in `.claude/settings.json` | Prose is a request, a hook is enforcement. Write it with the `update-config` skill |
+| Decisions | `.memories/decisions.md` | `### YYYY-MM-DD: <decision>`, then `- **Why:**` and `- **Rejected:**` |
+| Traps and their fixes | `.memories/gotchas.md` | `- **<Title>**: symptom, then fix` |
+| In-flight work | `.memories/current_state.md` | `## In flight`, `## Next steps`, `## Blockers / open questions` |
+| Personal preferences | Native auto memory | Never in the repo |
+
+## Process
+
+Skip any step the audit shows is done, and say so in one line. If every
+step is done, report "Nothing to change" and stop.
+
+1. **`CLAUDE.md: none`**: tell the user to run `/init`, then rerun
+   `/context-kit:setup`. Stop.
+2. **Sort `CLAUDE.md`.** Read it. Name each section's home from the
+   table. Propose a move for every section whose home is elsewhere. A
+   file that is already lean gets no proposals.
+3. **Homes block.** If `HOMES BLOCK: absent`, propose adding this to
+   `CLAUDE.md`, replacing any existing "where things live" section:
+
+   ```markdown
+   ## Where context lives
+
+   One home per fact. Pick the home before writing anything down.
+
+   - Overview, layout, commands, conventions: this file, kept under 200 lines.
+   - Guidance for one part of the tree: `.claude/rules/<name>.md` with `paths:`.
+   - A repeatable procedure: `.claude/skills/<name>/SKILL.md`.
+   - Must happen every time: a hook in `.claude/settings.json`.
+   - Decisions and traps: `.memories/decisions.md`, `.memories/gotchas.md`. Grep there before assuming something is not recorded.
+   - In-flight work: `.memories/current_state.md`, written by `/save`.
+   - Personal preferences: native auto memory, never project state.
+   ```
+
+4. **`.memories/`.** If `MEMORY GITIGNORE` is not `ok`, propose
+   `.memories/.gitignore` holding the two lines `current_state.md` and
+   `session_log.md`. Those two change every session and are personal;
+   decisions and gotchas are committed.
+5. **Curated-tier guard (optional).** If `ASK RULES: absent`, offer to
+   merge this into `.claude/settings.json`, so no session rewrites
+   always-loaded instructions without the user seeing it:
+
+   ```json
+   {
+     "permissions": {
+       "ask": ["Edit(/CLAUDE.md)", "Edit(/.claude/rules/**)"]
+     }
+   }
+   ```
+
+6. **Show the proposals** as one numbered list: what moves, from where,
+   to where, and the `CLAUDE.md` line count before and after. Then wait
+   for the user's choice. If the note above already accepts or rejects
+   proposals, apply that choice without asking again.
+7. **Apply** the accepted ones. Moved text keeps its wording and takes
+   the home's format. Remove it from `CLAUDE.md` in the same step, so no
+   fact has two homes. Apply the guard last: it starts prompting on
+   `CLAUDE.md` edits as soon as it exists.
+
+## Report
+
+- What changed, one line per file, and `CLAUDE.md` lines before and after.
+- What to run next: `/save` at stopping points and `/load` to restore;
+  `/doctor prompt-audit` for stale or conflicting instructions;
+  `/skill-doctor` for what each skill costs in context;
+  `/fewer-permission-prompts` for repeated permission prompts; the
+  `skill-creator` plugin to build and test a new skill.
