@@ -3,6 +3,7 @@
 import os
 import re
 import subprocess
+import time
 from pathlib import Path
 
 import pytest
@@ -65,6 +66,7 @@ def run(repo: Path, *args: str) -> str:
         "CLAUDE_PROJECT_DIR": str(repo),
         "HOME": str(repo.parent),
     }
+    env.pop("CLAUDE_CONFIG_DIR", None)
     result = subprocess.run(
         ["/bin/bash", str(SCRIPT), *args],
         cwd=repo,
@@ -286,3 +288,90 @@ def test_audit_counts_native_memory_files(repo: Path) -> None:
     (memory / "feedback-tests.md").write_text("fact\n")
 
     assert "NATIVE MEMORY: 2 files\n" in run(repo, "audit")
+
+
+def test_homes_prints_the_shared_homes_table(repo: Path) -> None:
+    table = (ROOT / "references" / "homes.md").read_text()
+
+    assert run(repo, "homes").strip() == table.strip()
+
+
+def write_dream_output(repo: Path) -> None:
+    """Create a /dream report and a work digest, as a past run leaves."""
+    work = repo / ".memories" / "dream" / "work"
+    work.mkdir(parents=True)
+    (work.parent / "2026-12-04.md").write_text("# Dream report\n")
+    (work / "abcd1234.md").write_text("SESSION: abcd1234\n")
+
+
+def test_dream_output_is_not_listed_as_memory(repo: Path) -> None:
+    write_memory(repo, "current_state.md", STATE)
+    write_dream_output(repo)
+
+    out = run(repo, "load")
+
+    assert "current_state.md (" in out
+    assert "2026-12-04.md" not in out
+    assert "abcd1234.md" not in out
+
+
+def test_dream_output_alone_is_not_project_memory(repo: Path) -> None:
+    write_dream_output(repo)
+
+    assert run(repo, "digest") == ""
+
+
+def write_transcripts(repo: Path, count: int, age_days: float) -> None:
+    """Create empty session transcripts for the repo, backdated."""
+    folder = repo.parent / ".claude" / "projects" / project_slug(repo)
+    folder.mkdir(parents=True, exist_ok=True)
+    stamp = time.time() - age_days * 86400
+    for n in range(count):
+        path = folder / f"{age_days}-{n}.jsonl"
+        path.write_text("{}\n")
+        os.utime(path, (stamp, stamp))
+
+
+def mark_dreamed(repo: Path, age_days: float) -> None:
+    """Record a /dream run that finished some days ago."""
+    marker = repo / ".memories" / "dream" / "last_run"
+    marker.parent.mkdir(parents=True, exist_ok=True)
+    marker.write_text("2026-11-01T00:00:00.000Z\n")
+    stamp = time.time() - age_days * 86400
+    os.utime(marker, (stamp, stamp))
+
+
+def test_nudge_counts_sessions_since_the_last_dream(repo: Path) -> None:
+    write_memory(repo, "current_state.md", STATE)
+    write_transcripts(repo, 3, age_days=9)
+    mark_dreamed(repo, age_days=5)
+    write_transcripts(repo, 10, age_days=1)
+
+    out = run(repo, "digest", "--nudge")
+
+    assert "10 sessions here have not been through /dream" in out
+
+
+def test_nudge_counts_every_session_before_the_first_dream(
+    repo: Path,
+) -> None:
+    write_memory(repo, "current_state.md", STATE)
+    write_transcripts(repo, 12, age_days=1)
+
+    out = run(repo, "digest", "--nudge")
+
+    assert "12 sessions here have not been through /dream" in out
+
+
+def test_nudge_is_silent_below_ten_sessions(repo: Path) -> None:
+    write_memory(repo, "current_state.md", STATE)
+    write_transcripts(repo, 9, age_days=1)
+
+    assert "/dream" not in run(repo, "digest", "--nudge")
+
+
+def test_digest_without_the_flag_never_nudges(repo: Path) -> None:
+    write_memory(repo, "current_state.md", STATE)
+    write_transcripts(repo, 12, age_days=1)
+
+    assert "/dream" not in run(repo, "digest")

@@ -4,14 +4,14 @@
     "name": "aahlijia"
   },
   "metadata": {
-    "description": "Repo setup plus /save and /load for long-term project memory in .memories/."
+    "description": "Repo setup, long-term project memory in .memories/, and a dreaming pass over past sessions."
   },
   "plugins": [
     {
       "name": "context-kit",
       "source": "./",
-      "description": "Set up a repo for Claude Code and keep its project memory: /setup gives each kind of fact one home, /save and /load maintain .memories/, and a SessionStart hook injects a short digest.",
-      "version": "3.1.0"
+      "description": "Set up a repo for Claude Code, keep its project memory, and learn from past sessions: /setup gives each kind of fact one home, /save and /load maintain .memories/, a SessionStart hook injects a short digest, and /dream turns recurring failures in past transcripts into proposals you review.",
+      "version": "3.2.0"
     }
   ]
 }

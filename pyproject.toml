@@ -15,6 +15,7 @@ package = false
 [tool.pyright]
 venvPath = "."
 venv = ".venv"
+extraPaths = ["scripts"]
 
 [dependency-groups]
 dev = [
@@ -24,6 +25,7 @@ dev = [
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["scripts"]
 
 [tool.ruff]
 line-length = 79

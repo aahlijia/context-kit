@@ -1,0 +1,950 @@
+"""Behavior of scripts/dream_digest.py on synthetic transcripts."""
+
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+import time
+from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+import pytest
+
+import dream_digest
+
+
+class Transcript:
+    """One session's records, with unique ids and rising timestamps."""
+
+    def __init__(self, sid: str, start: str = "2026-11-20T10:00:00") -> None:
+        self.sid = sid
+        self.records: list[dict] = []
+        clock = datetime.fromisoformat(start)
+        self._clock = clock.replace(tzinfo=timezone.utc)
+
+    def add(self, kind: str, **fields: object) -> dict:
+        """Append one record of the given type."""
+        self._clock += timedelta(minutes=1)
+        record = {
+            "type": kind,
+            "uuid": f"{self.sid}-{len(self.records)}",
+            "timestamp": self._clock.strftime("%Y-%m-%dT%H:%M:%S.000Z"),
+            "sessionId": self.sid,
+            "cwd": "/repo",
+            "gitBranch": "main",
+            "entrypoint": "cli",
+            **fields,
+        }
+        self.records.append(record)
+
+        return record
+
+    def prompt(self, text: str, **extra: object) -> None:
+        """A prompt typed by the user."""
+        message = {"role": "user", "content": text}
+        self.add("user", message=message, **extra)
+
+    def call(self, tool: str, **tool_input: object) -> str:
+        """A tool call by the assistant. Returns its id."""
+        call_id = f"toolu_{self.sid}_{len(self.records)}"
+        block = {
+            "type": "tool_use",
+            "id": call_id,
+            "name": tool,
+            "input": tool_input,
+        }
+        message = {"role": "assistant", "content": [block]}
+        self.add("assistant", message=message)
+
+        return call_id
+
+    def result(
+        self,
+        call_id: str,
+        text: str = "done",
+        error: bool = False,
+        **extra: object,
+    ) -> None:
+        """The result of an earlier tool call."""
+        block = {
+            "type": "tool_result",
+            "tool_use_id": call_id,
+            "content": text,
+            "is_error": error,
+        }
+        outcome: object = f"Error: {text}" if error else {"stdout": text}
+        message = {"role": "user", "content": [block]}
+        self.add("user", message=message, toolUseResult=outcome, **extra)
+
+    def run(
+        self,
+        command: str,
+        text: str = "done",
+        error: bool = False,
+        **extra: object,
+    ) -> None:
+        """A Bash call together with its result."""
+        self.result(self.call("Bash", command=command), text, error, **extra)
+
+    def interrupt(self) -> None:
+        """The user pressing escape."""
+        block = {"type": "text", "text": "[Request interrupted by user]"}
+        self.add("user", message={"role": "user", "content": [block]})
+
+    def write(self, folder: Path, age_days: float = 0) -> Path:
+        """Write the records as <sid>.jsonl, optionally backdated."""
+        folder.mkdir(parents=True, exist_ok=True)
+        path = folder / f"{self.sid}.jsonl"
+        path.write_text("".join(json.dumps(r) + "\n" for r in self.records))
+        stamp = time.time() - age_days * 86400
+        os.utime(path, (stamp, stamp))
+
+        return path
+
+
+@dataclass
+class Env:
+    """Where one test's repo, transcripts and digests live."""
+
+    repo: Path
+    sessions: Path
+    out: Path
+    capsys: pytest.CaptureFixture[str]
+
+    def collect(self, *extra: str) -> str:
+        """Run collect on the test transcripts and return the index."""
+        args = ["collect", "--repo", str(self.repo)]
+        args += ["--transcripts-dir", str(self.sessions), *extra]
+        assert dream_digest.main(args) == 0
+
+        return self.capsys.readouterr().out
+
+    def digest(self, sid: str) -> str:
+        """The digest written for one session."""
+        return (self.out / f"{sid[:8]}.md").read_text()
+
+
+@pytest.fixture
+def env(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> Env:
+    """A repo with no transcripts, isolated from the real ~/.claude."""
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path / "config"))
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    out = repo / ".memories" / "dream" / "work"
+
+    return Env(repo, tmp_path / "sessions", out, capsys)
+
+
+def one_session(sid: str = "aaaaaaaa-0001") -> Transcript:
+    """A transcript that starts with one prompt, not yet written."""
+    session = Transcript(sid)
+    session.prompt("fix the parser")
+
+    return session
+
+
+# --- What each kind of record becomes ---------------------------------
+
+
+def test_failed_call_is_listed_with_its_command_and_error(env: Env) -> None:
+    session = one_session()
+    session.run("npm test", "Cannot find module 'x'\nat load", error=True)
+    session.write(env.sessions)
+
+    env.collect()
+
+    digest = env.digest(session.sid)
+    assert "- FAIL Bash: npm test\n" in digest
+    assert "    Cannot find module 'x'\n    at load\n" in digest
+
+
+def test_a_long_error_keeps_its_first_and_last_lines(env: Env) -> None:
+    session = one_session()
+    error = "Exit code 1\ncollecting tests\nAssertionError: boom"
+    session.run("pytest", error, error=True)
+    session.write(env.sessions)
+
+    env.collect()
+
+    digest = env.digest(session.sid)
+    assert "    Exit code 1\n    AssertionError: boom\n" in digest
+    assert "collecting tests" not in digest
+
+
+def test_failure_shows_the_next_call_of_that_tool_working(env: Env) -> None:
+    session = one_session()
+    session.run("npm test", "boom", error=True)
+    session.result(session.call("Read", file_path="package.json"))
+    session.run("npm ci")
+    session.write(env.sessions)
+
+    env.collect()
+
+    assert "    then: Bash `npm ci` ok\n" in env.digest(session.sid)
+
+
+def test_failure_shows_when_the_retry_failed_too(env: Env) -> None:
+    session = one_session()
+    session.run("npm test", "boom", error=True)
+    session.run("npm test --force", "boom again", error=True)
+    session.write(env.sessions)
+
+    env.collect()
+
+    digest = env.digest(session.sid)
+    assert "    then: Bash `npm test --force` failed\n" in digest
+
+
+def test_permission_denial_is_listed_as_denied_not_failed(env: Env) -> None:
+    session = one_session()
+    session.run(
+        "git push --force",
+        "blocked",
+        error=True,
+        toolDenialKind="permission-rule",
+    )
+    session.write(env.sessions)
+
+    env.collect()
+
+    digest = env.digest(session.sid)
+    assert "- DENIED Bash: git push --force (permission-rule)\n" in digest
+    assert "FAIL Bash: git push" not in digest
+
+
+def test_user_rejection_is_listed_as_rejected(env: Env) -> None:
+    session = one_session()
+    call = session.call("Edit", file_path="/repo/src/a.py")
+    session.result(call, "no", error=True, toolDenialKind="user-rejected")
+    session.write(env.sessions)
+
+    env.collect()
+
+    assert "- REJECTED Edit: /repo/src/a.py\n" in env.digest(session.sid)
+
+
+def test_interrupt_is_listed_with_the_call_it_cut_off(env: Env) -> None:
+    session = one_session()
+    session.call("Bash", command="sleep 100")
+    session.interrupt()
+    session.write(env.sessions)
+
+    env.collect()
+
+    assert "- INTERRUPT during Bash: sleep 100\n" in env.digest(session.sid)
+
+
+def test_human_prompts_are_listed_in_order(env: Env) -> None:
+    session = one_session()
+    session.prompt("now add a test")
+    session.write(env.sessions)
+
+    env.collect()
+
+    digest = env.digest(session.sid)
+    assert "1. fix the parser\n2. now add a test\n" in digest
+
+
+@pytest.mark.parametrize(
+    "text, extra",
+    [
+        ("<task-notification>agent done</task-notification>", {}),
+        ("<system-reminder>be careful</system-reminder>", {}),
+        ("<local-command-stdout>ok</local-command-stdout>", {}),
+        ("expanded skill body", {"isMeta": True}),
+        ("summary of earlier work", {"isCompactSummary": True}),
+        ("scheduled wakeup", {"promptSource": "system"}),
+        ("handed back", {"origin": {"kind": "task"}}),
+    ],
+)
+def test_machine_written_user_records_are_not_prompts(
+    env: Env, text: str, extra: dict
+) -> None:
+    session = one_session()
+    session.prompt(text, **extra)
+    session.write(env.sessions)
+
+    env.collect()
+
+    digest = env.digest(session.sid)
+    assert "COUNTS: prompts 1," in digest
+    assert text not in digest
+
+
+def test_prompt_typed_mid_turn_is_flagged_queued(env: Env) -> None:
+    session = one_session()
+    session.prompt("also update the changelog", promptSource="queued")
+    session.write(env.sessions)
+
+    env.collect()
+
+    digest = env.digest(session.sid)
+    assert "2. [queued] also update the changelog\n" in digest
+
+
+def test_prompt_after_an_interrupt_is_flagged(env: Env) -> None:
+    session = one_session()
+    session.call("Bash", command="rm -rf build")
+    session.interrupt()
+    session.prompt("no, keep the build folder")
+    session.write(env.sessions)
+
+    env.collect()
+
+    digest = env.digest(session.sid)
+    assert "2. [after-interrupt] no, keep the build folder\n" in digest
+
+
+def test_prompt_after_a_rejection_is_flagged(env: Env) -> None:
+    session = one_session()
+    call = session.call("Edit", file_path="/repo/a.py")
+    session.result(call, "no", error=True, toolDenialKind="user-rejected")
+    session.prompt("edit b.py instead")
+    session.write(env.sessions)
+
+    env.collect()
+
+    digest = env.digest(session.sid)
+    assert "2. [after-rejection] edit b.py instead\n" in digest
+
+
+def test_an_accepted_suggestion_is_flagged(env: Env) -> None:
+    session = one_session()
+    session.prompt("yes, do that", promptSource="suggestion_accepted")
+    session.write(env.sessions)
+
+    env.collect()
+
+    assert "2. [suggested] yes, do that\n" in env.digest(session.sid)
+
+
+def test_slash_command_arguments_are_listed_as_a_prompt(env: Env) -> None:
+    session = one_session()
+    session.prompt(
+        "<command-message>save</command-message>"
+        "<command-name>/save</command-name>"
+        "<command-args>before lunch</command-args>"
+    )
+    session.write(env.sessions)
+
+    env.collect()
+
+    assert "2. /save before lunch\n" in env.digest(session.sid)
+
+
+def test_pasted_text_is_left_out_of_a_prompt(env: Env) -> None:
+    session = one_session()
+    session.prompt(
+        '<pasted_content id="1">a very long log</pasted_content id="1">'
+        " summarise this"
+    )
+    session.write(env.sessions)
+
+    env.collect()
+
+    digest = env.digest(session.sid)
+    assert "2. [pasted text] summarise this\n" in digest
+    assert "a very long log" not in digest
+
+
+def test_interrupt_between_calls_names_the_last_one(env: Env) -> None:
+    session = one_session()
+    session.run("ls")
+    session.interrupt()
+    session.write(env.sessions)
+
+    env.collect()
+
+    assert "- INTERRUPT after Bash: ls\n" in env.digest(session.sid)
+
+
+def test_flagged_prompts_are_kept_when_a_session_is_long(env: Env) -> None:
+    session = one_session()
+    for n in range(30):
+        session.prompt(f"routine prompt {n} " + "x" * 280)
+
+    session.call("Bash", command="rm -rf build")
+    session.interrupt()
+    session.prompt("no, keep the build folder")
+    session.write(env.sessions)
+
+    env.collect()
+
+    digest = env.digest(session.sid)
+    assert "32. [after-interrupt] no, keep the build folder\n" in digest
+    assert "more not shown" in digest
+
+
+def test_slash_commands_and_skill_calls_are_listed_as_skills(
+    env: Env,
+) -> None:
+    session = one_session()
+    session.prompt(
+        "<command-name>/superpowers:brainstorming</command-name>"
+        "<command-message>brainstorming</command-message>"
+    )
+    session.result(session.call("Skill", skill="dekko:dekko-orient"))
+    session.write(env.sessions)
+
+    env.collect()
+
+    digest = env.digest(session.sid)
+    assert "SKILLS: dekko:dekko-orient, superpowers:brainstorming\n" in digest
+
+
+def test_a_command_run_three_times_is_listed_as_a_repeat(env: Env) -> None:
+    session = one_session()
+    for _ in range(3):
+        session.run("uv run pytest -q")
+    session.run("git status")
+    session.run("git status")
+    session.write(env.sessions)
+
+    env.collect()
+
+    digest = env.digest(session.sid)
+    assert "- 3x Bash: uv run pytest -q\n" in digest
+    assert "git status" not in digest.split("REPEATS:")[1]
+
+
+def test_edited_files_are_counted(env: Env) -> None:
+    session = one_session()
+    for _ in range(2):
+        call = session.call("Edit", file_path=f"{env.repo}/src/a.py")
+        session.result(call)
+    session.write(env.sessions)
+
+    env.collect()
+
+    assert "- 2 edits src/a.py\n" in env.digest(session.sid)
+
+
+def test_counts_line_totals_each_kind(env: Env) -> None:
+    session = one_session()
+    session.run("npm test", "boom", error=True)
+    session.run(
+        "git push", "no", error=True, toolDenialKind="automode-blocked"
+    )
+    session.run("ls")
+    session.add("system", subtype="compact_boundary")
+    session.result(session.call("Agent", subagent_type="Explore"))
+    session.write(env.sessions)
+
+    env.collect()
+
+    expected = (
+        "COUNTS: prompts 1, tool calls 4, failed 1, denied 1, "
+        "rejected 0, interrupts 0, compactions 1, subagents 1\n"
+    )
+    assert expected in env.digest(session.sid)
+
+
+# --- Which records and sessions are in scope --------------------------
+
+
+def test_records_replayed_by_a_resumed_session_count_once(env: Env) -> None:
+    first = one_session("aaaaaaaa-0001")
+    first.write(env.sessions, age_days=2)
+    resumed = Transcript("bbbbbbbb-0002", start="2026-11-21T10:00:00")
+    resumed.records = list(first.records)
+    resumed.prompt("carry on")
+    resumed.write(env.sessions, age_days=1)
+
+    env.collect()
+
+    digest = env.digest(resumed.sid)
+    assert "1. carry on\n" in digest
+    assert "fix the parser" not in digest
+
+
+def test_a_dream_run_is_cut_from_the_session_tail(env: Env) -> None:
+    session = one_session()
+    session.prompt(
+        "<command-name>/context-kit:dream</command-name>"
+        "<command-message>dream</command-message>"
+    )
+    session.run("python3 dream_digest.py collect", "boom", error=True)
+    session.prompt("accept proposal 2")
+    session.write(env.sessions)
+
+    env.collect()
+
+    digest = env.digest(session.sid)
+    assert "1. fix the parser\n" in digest
+    assert "accept proposal 2" not in digest
+    assert "FAIL" not in digest
+
+
+def test_a_session_that_is_only_a_dream_run_is_skipped(env: Env) -> None:
+    session = Transcript("aaaaaaaa-0001")
+    session.result(session.call("Skill", skill="context-kit:dream"))
+    session.prompt("accept all")
+    session.write(env.sessions)
+
+    index = env.collect()
+
+    assert "SESSIONS: 0 analysed" in index
+    assert not (env.out / "aaaaaaaa.md").exists()
+
+
+def test_a_dream_tail_stays_cut_once_its_start_is_before_since(
+    env: Env,
+) -> None:
+    session = one_session()
+    session.prompt("<command-name>/dream</command-name>")
+    session.prompt("accept proposal 2")
+    session.write(env.sessions)
+
+    index = env.collect("--since", "2026-11-20T10:02:30.000Z")
+
+    assert "SESSIONS: 0 analysed" in index
+
+
+def write_subagent(
+    env: Env, parent: Transcript, agent_type: str
+) -> Transcript:
+    """A subagent transcript with one failed Read, beside its meta file."""
+    agent = Transcript(f"{parent.sid}-agent", start="2026-11-20T10:30:00")
+    call = agent.call("Read", file_path="/nope")
+    agent.result(call, "File does not exist", error=True)
+    for record in agent.records:
+        record["sessionId"] = parent.sid
+        record["isSidechain"] = True
+    folder = env.sessions / parent.sid / "subagents"
+    folder.mkdir(parents=True)
+    lines = "".join(json.dumps(r) + "\n" for r in agent.records)
+    (folder / "agent-a1.jsonl").write_text(lines)
+    meta = {"agentType": agent_type}
+    (folder / "agent-a1.meta.json").write_text(json.dumps(meta))
+
+    return agent
+
+
+def test_subagent_failures_are_folded_into_the_parent(env: Env) -> None:
+    session = one_session()
+    session.write(env.sessions)
+    write_subagent(env, session, "Explore")
+
+    env.collect()
+
+    digest = env.digest(session.sid)
+    assert "- FAIL [Explore] Read: /nope\n" in digest
+    assert "failed 1," in digest
+
+
+def test_dream_analyst_subagents_are_ignored(env: Env) -> None:
+    session = one_session()
+    session.write(env.sessions)
+    write_subagent(env, session, "context-kit:dream-analyst")
+
+    env.collect()
+
+    assert "FAIL" not in env.digest(session.sid)
+
+
+def test_subagents_started_after_a_dream_run_are_ignored(env: Env) -> None:
+    session = one_session()
+    session.prompt("<command-name>/context-kit:dream</command-name>")
+    session.write(env.sessions)
+    write_subagent(env, session, "general-purpose")
+
+    env.collect()
+
+    assert "FAIL" not in env.digest(session.sid)
+
+
+def test_records_at_or_before_since_are_dropped(env: Env) -> None:
+    session = Transcript("aaaaaaaa-0001", start="2026-11-20T10:00:00")
+    session.prompt("old prompt")
+    session.prompt("new prompt")
+    session.write(env.sessions)
+
+    env.collect("--since", "2026-11-20T10:01:00.000Z")
+
+    digest = env.digest(session.sid)
+    assert "1. new prompt\n" in digest
+    assert "old prompt" not in digest
+
+
+def test_mark_makes_the_next_collect_skip_reported_sessions(
+    env: Env,
+) -> None:
+    one_session().write(env.sessions)
+    env.collect()
+
+    assert dream_digest.main(["mark", "--repo", str(env.repo)]) == 0
+    index = env.collect()
+
+    assert "SESSIONS: 0 analysed" in index
+
+
+def test_project_slug_replaces_every_non_alphanumeric() -> None:
+    slug = dream_digest.project_slug("/Users/a.b/my_repo")
+
+    assert slug == "-Users-a-b-my-repo"
+
+
+def config_sessions(env: Env, suffix: str = "") -> Path:
+    """The folder Claude Code would use for the repo path plus suffix."""
+    slug = dream_digest.project_slug(str(env.repo.resolve())) + suffix
+
+    return env.repo.parent / "config" / "projects" / slug
+
+
+def collect_by_slug(env: Env) -> str:
+    """Run collect with no --transcripts-dir, so the slug decides."""
+    assert dream_digest.main(["collect", "--repo", str(env.repo)]) == 0
+
+    return env.capsys.readouterr().out
+
+
+def test_sessions_are_found_by_the_project_slug(env: Env) -> None:
+    one_session().write(config_sessions(env))
+
+    assert "SESSIONS: 1 analysed" in collect_by_slug(env)
+
+
+def test_a_sibling_repo_sharing_the_slug_prefix_is_left_out(
+    env: Env,
+) -> None:
+    sibling = one_session("bbbbbbbb-0002")
+    for record in sibling.records:
+        record["cwd"] = f"{env.repo.resolve()}-two"
+    sibling.write(config_sessions(env, "-two"))
+
+    assert "SESSIONS: 0 analysed" in collect_by_slug(env)
+
+
+def test_a_session_started_in_a_subdirectory_is_included(env: Env) -> None:
+    nested = one_session("cccccccc-0003")
+    for record in nested.records:
+        record["cwd"] = f"{env.repo.resolve()}/web"
+    nested.write(config_sessions(env, "-web"))
+
+    assert "SESSIONS: 1 analysed" in collect_by_slug(env)
+
+
+def test_max_sessions_keeps_the_newest(env: Env) -> None:
+    one_session("aaaaaaaa-0001").write(env.sessions, age_days=3)
+    one_session("bbbbbbbb-0002").write(env.sessions, age_days=2)
+    one_session("cccccccc-0003").write(env.sessions, age_days=1)
+
+    env.collect("--max-sessions", "2")
+
+    names = sorted(p.name for p in env.out.glob("*.md"))
+    assert names == ["bbbbbbbb.md", "cccccccc.md"]
+
+
+# --- Bad input, secrets and size --------------------------------------
+
+
+def test_malformed_lines_are_skipped_and_counted(env: Env) -> None:
+    session = one_session()
+    path = session.write(env.sessions)
+    path.write_text("{not json\n" + path.read_text())
+
+    index = env.collect()
+
+    assert "1. fix the parser\n" in env.digest(session.sid)
+    assert "1 malformed" in index
+
+
+def test_an_unrecognised_format_raises_the_drift_warning(env: Env) -> None:
+    env.sessions.mkdir()
+    lines = [json.dumps({"kind": "turn", "text": "hi"}) for _ in range(200)]
+    (env.sessions / "aaaaaaaa-0001.jsonl").write_text("\n".join(lines))
+
+    index = env.collect()
+
+    assert "WARNING: transcript format" in index
+
+
+def test_changed_record_keys_raise_the_drift_warning(env: Env) -> None:
+    session = Transcript("aaaaaaaa-0001")
+    for n in range(20):
+        session.prompt(f"prompt {n}")
+
+    for record in session.records:
+        record["id"] = record.pop("uuid")
+
+    session.write(env.sessions)
+
+    assert "WARNING: transcript format" in env.collect()
+
+
+def test_a_session_with_only_bookkeeping_lines_raises_no_warning(
+    env: Env,
+) -> None:
+    env.sessions.mkdir()
+    lines = [json.dumps({"type": "mode", "mode": "auto"}) for _ in range(5)]
+    (env.sessions / "aaaaaaaa-0001.jsonl").write_text("\n".join(lines))
+
+    index = env.collect()
+
+    assert "SESSIONS: 0 analysed" in index
+    assert "WARNING" not in index
+
+
+def test_a_normal_run_has_no_drift_warning(env: Env) -> None:
+    one_session().write(env.sessions)
+
+    assert "WARNING" not in env.collect()
+
+
+@pytest.mark.parametrize(
+    "secret",
+    [
+        "AKIAIOSFODNN7EXAMPLE",
+        "ghp_abcdefghijklmnopqrstuvwxyz0123456789",
+        "sk-ant-api03-abcdefghijklmnopqrstuvwxyz",
+        "Bearer abcdefghijklmnopqrstuvwxyz012345",
+        "API_KEY=hunter2hunter2hunter2",
+        'password: "correct horse battery"',
+        "-----BEGIN RSA PRIVATE KEY-----",
+        "--password hunter2hunter2",
+        "https://bob:hunter2hunter2@example.com",
+        "xoxb-123456789012-abcdefghij",
+        "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.abc123def456",
+    ],
+)
+def test_secret_shaped_strings_never_reach_a_digest(
+    env: Env, secret: str
+) -> None:
+    session = one_session()
+    session.prompt(f"use {secret} for the deploy")
+    session.run(f"curl -H '{secret}' example.com", secret, error=True)
+    session.write(env.sessions)
+
+    index = env.collect()
+
+    digest = env.digest(session.sid)
+    payload = secret.split("=")[-1].split(": ")[-1].strip('"')
+    assert payload not in digest
+    assert payload not in index
+    assert "[REDACTED]" in digest
+
+
+def test_a_secret_cut_off_by_a_length_limit_leaves_nothing_behind(
+    env: Env,
+) -> None:
+    token = "ghp_abcdefghijklmnopqrstuvwxyz0123456789"
+    session = one_session()
+    session.prompt("x" * 290 + " " + token)
+    session.run(
+        "echo " + "y" * 105 + " " + token, "z" * 150 + " " + token, True
+    )
+    session.write(env.sessions)
+
+    env.collect()
+
+    assert "ghp_" not in env.digest(session.sid)
+
+
+def test_events_use_the_room_that_short_prompts_leave(env: Env) -> None:
+    session = one_session()
+    for n in range(20):
+        session.run(f"cmd-{n} " + "y" * 60, "z" * 60, error=True)
+
+    session.write(env.sessions)
+
+    env.collect()
+
+    digest = env.digest(session.sid)
+    assert digest.count("- FAIL") == 20
+    assert "more not shown" not in digest
+
+
+def test_a_digest_is_capped_at_six_kilobytes(env: Env) -> None:
+    session = one_session()
+    for n in range(300):
+        session.prompt(f"prompt {n} " + "x" * 400)
+        session.run(f"cmd-{n} " + "y" * 300, "z" * 500, error=True)
+    session.write(env.sessions)
+
+    env.collect()
+
+    size = (env.out / "aaaaaaaa.md").stat().st_size
+    assert size <= 6000
+
+
+# --- The index --------------------------------------------------------
+
+
+def test_index_counts_the_sessions_a_command_failed_in(env: Env) -> None:
+    for n, fails in enumerate([True, True, False]):
+        session = one_session(f"{n}aaaaaaa-000{n}")
+        session.run("cd /repo && npm test --watch=false", "boom", fails)
+        session.write(env.sessions)
+
+    index = env.collect()
+
+    assert "- Bash `npm test --watch=false`: 2 of 3 sessions\n" in index
+
+
+def test_index_batches_digests_twenty_at_a_time(env: Env) -> None:
+    for n in range(45):
+        one_session(f"{n:08d}-s").write(env.sessions)
+
+    index = env.collect("--max-sessions", "45")
+
+    batches = index.split("BATCHES:\n")[1].splitlines()
+    sizes = [len(line.split(": ")[1].split()) for line in batches[:3]]
+    assert sizes == [20, 20, 5]
+
+
+def test_index_batches_stay_under_eighty_kilobytes(env: Env) -> None:
+    for n in range(19):
+        session = one_session(f"{n:08d}-s")
+        for step in range(40):
+            session.prompt(f"prompt {step} " + "x" * 400)
+            session.run(f"cmd-{step} " + "y" * 300, "z" * 500, error=True)
+
+        session.write(env.sessions)
+
+    index = env.collect()
+
+    batches = index.split("BATCHES:\n")[1].splitlines()
+    sizes = [len(line.split(": ")[1].split()) for line in batches]
+    assert sum(sizes) == 19
+    assert sizes[0] < 19
+
+
+def test_digests_from_an_earlier_run_are_cleared(env: Env) -> None:
+    one_session().write(env.sessions)
+    env.out.mkdir(parents=True)
+    (env.out / "0ld0ld00.md").write_text("SESSION: stale\n")
+
+    env.collect()
+
+    assert not (env.out / "0ld0ld00.md").exists()
+
+
+def test_collect_writes_only_into_the_dream_folder(env: Env) -> None:
+    one_session().write(env.sessions)
+    (env.repo / "CLAUDE.md").write_text("# App\n")
+    before = {p for p in env.repo.parent.rglob("*") if p.is_file()}
+
+    env.collect()
+
+    after = {p for p in env.repo.parent.rglob("*") if p.is_file()}
+    dream = env.repo / ".memories" / "dream"
+    assert all(dream in p.parents for p in after - before)
+    assert after - before
+
+
+def test_the_dream_folder_ignores_itself(env: Env) -> None:
+    one_session().write(env.sessions)
+
+    env.collect()
+
+    ignore = env.repo / ".memories" / "dream" / ".gitignore"
+    assert ignore.read_text() == "*\n"
+
+
+def test_index_prints_the_steering_file(env: Env) -> None:
+    one_session().write(env.sessions)
+    (env.repo / ".memories").mkdir()
+    steering = "## Ignore\n- 2026-12-01: lint noise\n"
+    (env.repo / ".memories" / "dream-steering.md").write_text(steering)
+
+    assert "- 2026-12-01: lint noise\n" in env.collect()
+
+
+def test_index_points_at_a_report_with_pending_proposals(env: Env) -> None:
+    one_session().write(env.sessions)
+    dream = env.repo / ".memories" / "dream"
+    dream.mkdir(parents=True)
+    report = "### 1. A [applied]\n### 2. B [pending]\n### 3. C [pending]\n"
+    (dream / "2026-12-01.md").write_text(report)
+
+    index = env.collect()
+
+    assert "PENDING REPORT: .memories/dream/2026-12-01.md (2 pending)" in index
+
+
+def test_stale_refs_lists_a_path_that_no_longer_exists(env: Env) -> None:
+    (env.repo / "src").mkdir()
+    (env.repo / "src" / "kept.py").write_text("")
+    (env.repo / "CLAUDE.md").write_text(
+        "Parser lives in `src/parser.py`.\nHelpers in `src/kept.py`.\n"
+    )
+
+    refs = dream_digest.stale_refs(env.repo)
+
+    assert refs == ["CLAUDE.md:1 `src/parser.py`"]
+
+
+def test_stale_refs_skips_tokens_that_are_not_repo_paths(env: Env) -> None:
+    (env.repo / "CLAUDE.md").write_text(
+        "See `aahlijia/dekko`, run `uv run pytest`, read `~/.claude/x.md`.\n"
+        "Branch `archive/feature-1.9.2`, pattern `src/*.py`.\n"
+    )
+
+    assert dream_digest.stale_refs(env.repo) == []
+
+
+def test_mark_without_a_collect_fails(env: Env) -> None:
+    assert dream_digest.main(["mark", "--repo", str(env.repo)]) == 1
+
+
+def test_a_second_report_on_one_day_gets_its_own_name(env: Env) -> None:
+    one_session().write(env.sessions)
+    dream = env.repo / ".memories" / "dream"
+    dream.mkdir(parents=True)
+    today = datetime.now().strftime("%Y-%m-%d")
+    (dream / f"{today}.md").write_text("### 1. A [applied]\n")
+
+    index = env.collect()
+
+    assert f"NEXT REPORT: .memories/dream/{today}-2.md\n" in index
+
+
+def test_a_custom_out_folder_leaves_the_repo_untouched(env: Env) -> None:
+    one_session().write(env.sessions)
+    scratch = env.repo.parent / "scratch"
+
+    scratch.mkdir()
+    (scratch / "notes.md").write_text("mine\n")
+
+    env.collect("--out", str(scratch))
+
+    assert (scratch / "aaaaaaaa.md").is_file()
+    assert (scratch / "notes.md").read_text() == "mine\n"
+    assert not (env.repo / ".memories").exists()
+
+
+def tracked_repo(env: Env, *files: str) -> None:
+    """Make the test repo a git repo that tracks the given files."""
+    for name in files:
+        path = env.repo / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("")
+
+    subprocess.run(["git", "init", "-q"], cwd=env.repo, check=True)
+    subprocess.run(["git", "add", "-A"], cwd=env.repo, check=True)
+
+
+def test_stale_refs_accepts_a_path_given_from_a_subfolder(env: Env) -> None:
+    tracked_repo(env, "src/pkg/core/util.py")
+    (env.repo / "CLAUDE.md").write_text(
+        "Helpers: `core/util.py` in `pkg/core/`. Gone: `core/gone.py`.\n"
+    )
+
+    assert dream_digest.stale_refs(env.repo) == ["CLAUDE.md:1 `core/gone.py`"]
+
+
+def test_stale_refs_skips_the_files_save_rewrites(env: Env) -> None:
+    memories = env.repo / ".memories"
+    memories.mkdir()
+    (memories / "current_state.md").write_text("Next: `src/gone.py`\n")
+    (memories / "gotchas.md").write_text("- **Trap**: see `src/gone.py`\n")
+
+    refs = dream_digest.stale_refs(env.repo)
+
+    assert refs == [".memories/gotchas.md:1 `src/gone.py`"]

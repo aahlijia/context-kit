@@ -3,7 +3,17 @@
   "hooks": {
     "SessionStart": [
       {
-        "matcher": "startup|resume|clear|compact",
+        "matcher": "startup",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/scripts/memory-context.sh\" digest --nudge",
+            "timeout": 10
+          }
+        ]
+      },
+      {
+        "matcher": "resume|clear|compact",
         "hooks": [
           {
             "type": "command",

@@ -2,11 +2,13 @@
 # Gather project-memory context in one pass, so /load, /save and the
 # SessionStart hook never spend model round trips on ls/cat/git.
 #
-# Usage: memory-context.sh digest|load|save|audit
-#   digest  short brief for the SessionStart hook (silent when no memory)
+# Usage: memory-context.sh digest [--nudge]|load|save|audit|homes
+#   digest  short brief for the SessionStart hook (silent when no memory);
+#           --nudge adds one line when sessions have piled up since /dream
 #   load    metadata plus the core memories, for /load
 #   save    metadata, git state and the two files /save rewrites
 #   audit   where this repo's context lives today, for /setup
+#   homes   the table of which kind of fact lives where
 #
 # Plain bash 3.2 (stock macOS). Never fails loudly: a hook that errors
 # would only add noise to every session.
@@ -14,14 +16,19 @@
 set -u
 
 mode="${1:-load}"
+nudge=0
+[ "${2:-}" = "--nudge" ] && nudge=1
+here="$(cd "$(dirname "$0")" 2>/dev/null && pwd)"
 cd "${CLAUDE_PROJECT_DIR:-$PWD}" 2>/dev/null || exit 0
 
 in_git=0
 git rev-parse --git-dir >/dev/null 2>&1 && in_git=1
 repo="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
 
+# /dream keeps its reports and digests in .memories/dream/. They are its
+# working files, not memories.
 has_memories() {
-    [ -n "$(find "$1" -name '*.md' 2>/dev/null | head -1)" ]
+    [ -n "$(find "$1" -name '*.md' -not -path '*/dream/*' 2>/dev/null | head -1)" ]
 }
 
 # Where memories live: .memories/, or the legacy Serena folder. An empty
@@ -117,7 +124,7 @@ header() {
     fi
     if [ -n "$dir" ]; then
         echo "FILES:"
-        (cd "$dir" && find . -name '*.md' | sed 's|^\./||' | sort | while read -r f; do
+        (cd "$dir" && find . -name '*.md' -not -path './dream/*' | sed 's|^\./||' | sort | while read -r f; do
             echo "  $f ($(wc -l < "$f" | tr -d ' ') lines)"
         done)
     fi
@@ -139,6 +146,22 @@ digest() {
         echo "These are legacy Serena memories: /load reads them, the next /save migrates them to .memories/."
     fi
     echo "/load adds gotchas, commits since the last save, and decisions by topic."
+    [ "$nudge" -eq 1 ] && dream_nudge
+}
+
+# One line once ten or more sessions are newer than the last /dream.
+# Transcripts are deleted after a retention period, so the evidence
+# does not wait forever.
+dream_nudge() {
+    marker="$repo/.memories/dream/last_run"
+    n=0
+    for f in "$(project_dir)"/*.jsonl; do
+        [ -e "$f" ] || continue
+        if [ ! -f "$marker" ] || [ "$f" -nt "$marker" ]; then n=$((n + 1)); fi
+    done
+    if [ "$n" -ge 10 ]; then
+        echo "$n sessions here have not been through /dream (/context-kit:dream turns what went wrong in them into proposed fixes)."
+    fi
 }
 
 load() {
@@ -278,6 +301,7 @@ case "$mode" in
     digest) digest ;;
     save) save ;;
     audit) audit ;;
+    homes) cat "$here/../references/homes.md" 2>/dev/null ;;
     *) load ;;
 esac
 exit 0
