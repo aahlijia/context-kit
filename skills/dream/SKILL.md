@@ -77,7 +77,11 @@ Turn the findings into proposals.
    sharper wording or a hook in its place, never a second copy.
 3. **Route** each to one home from the table. A procedure repeated
    across sessions is a skill. Something that must never be skipped is
-   a hook.
+   a hook. A call denied or refused in session after session is a
+   permission rule. When stopping it was right, propose `deny` or
+   `ask`, with what to do instead. Propose `allow` only for the one
+   command that was blocked, never a wider pattern, and say in its Why
+   that it widens what Claude may do unasked.
 4. **Count the cost.** State the net change in always-loaded lines. If
    `CLAUDE.md` is over 200 lines, or the proposal would take it there,
    pair the addition with a removal or a move of at least as many
@@ -131,7 +135,8 @@ which to apply, which to reject, and which to leave pending. If the
 argument already says, do that without asking.
 
 - **Apply** an accepted proposal with Edit, exactly as its Change
-  reads. For a hook, use the `update-config` skill. For a new skill,
+  reads. For a hook or a permission rule, use the `update-config`
+  skill. For a new skill,
   use the `skill-creator` skill with the proposal's steps and evidence;
   if it is not available, leave the proposal pending and say so. Set
   its status in the report to `[applied]`.

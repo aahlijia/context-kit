@@ -55,7 +55,9 @@ guess, reconstruct or repeat a value.
 
 1. The same failure in more than one session, and what resolved it.
 2. Explicit corrections from the user, even in a single session.
-3. Calls denied or rejected more than once.
+3. Calls denied or rejected more than once. Say what happened next:
+   Claude found another way, the user ran it themselves, or the work
+   stopped.
 4. A multi-step procedure carried out the same way in more than one
    session: a candidate for a skill.
 5. A failure that an instruction should have prevented. Say so: the
