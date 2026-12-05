@@ -44,6 +44,17 @@ step is done, report "Nothing to change" and stop.
    session, like `CLAUDE.md`. Propose `paths:` globs if it covers one
    part of the tree, or a skill if it is a procedure. If it applies
    everywhere, leave it and say why in one line.
+   `ALWAYS LOADED` is every file that loads into every session, with
+   the total: `CLAUDE.md`, `CLAUDE.local.md`, each file they pull in
+   with an `@path` import, and each rule without `paths:`. Hold that
+   total to 200 lines, not `CLAUDE.md` alone. Sort an imported file's
+   sections the same way. When the whole file is reference material,
+   propose swapping the import for its path in backticks, so it is
+   read when needed and not in every session. A file other tools read
+   too (`AGENTS.md`) is theirs as well: list what you would move and
+   let the user decide. `CLAUDE.local.md` is the user's own and git
+   ignores it: project state in it goes to `.memories/`, a preference
+   stays.
 3. **Homes block.** If `MEMORY GITIGNORE: ignored`, skip this step and
    say why in one line: git ignores `.memories/` here, so the block
    would point everyone else at files they don't have. Otherwise, if
@@ -85,7 +96,7 @@ step is done, report "Nothing to change" and stop.
    `Edit(/.claude/CLAUDE.md)` instead.
 
 6. **Show the proposals** as one numbered list: what moves, from where,
-   to where, and the `CLAUDE.md` line count before and after. When a
+   to where, and the `ALWAYS LOADED` total before and after. When a
    move goes from a home git tracks to one under `IGNORED HOMES`, say
    so in that proposal: the text leaves the repo, and everyone else
    who works in it loses it. Then wait for the user's choice. If the note above already accepts or rejects
@@ -99,7 +110,8 @@ step is done, report "Nothing to change" and stop.
 
 ## Report
 
-- What changed, one line per file, and `CLAUDE.md` lines before and after.
+- What changed, one line per file, and the `ALWAYS LOADED` total before
+  and after.
 - What to run next: `/save` at stopping points and `/load` to restore;
   `/doctor prompt-audit` for stale or conflicting instructions;
   `/skill-doctor` for what each skill costs in context;

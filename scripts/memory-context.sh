@@ -263,6 +263,55 @@ audit_claude_md() {
     fi
 }
 
+# The files one instruction file imports with @path, as absolute paths.
+# Like Claude Code: fenced code and code spans are skipped, and a relative
+# path starts at the importing file's folder. LC_ALL=C because a UTF-8
+# locale drops a line that holds a byte that isn't UTF-8.
+imports_of() {
+    LC_ALL=C awk '/^[[:space:]]*(```|~~~)/ {fence = !fence; next} !fence' "$1" |
+        LC_ALL=C sed 's/`[^`]*`//g' | LC_ALL=C tr -s '[:space:]' '\n' |
+        LC_ALL=C sed -n 's/^@//p' |
+        while IFS= read -r p; do
+            case "$p" in
+                "~/"*) p="$HOME/${p#"~/"}" ;;
+                /*) ;;
+                *) p="$(dirname "$1")/$p" ;;
+            esac
+            [ -f "$p" ] && (cd "$(dirname "$p")" && echo "$(pwd -P)/$(basename "$p")")
+        done
+} 2>/dev/null
+
+# Everything imports reach from one file, to Claude Code's four hops.
+import_tree() {
+    [ "$2" -gt 0 ] || return 0
+    imports_of "$1" | while IFS= read -r p; do
+        echo "$p"
+        import_tree "$p" $(($2 - 1))
+    done
+}
+
+# What loads into every session here: the project's instruction files,
+# what they import, and rules with no paths:. CLAUDE.md alone undercounts.
+always_loaded() {
+    for f in CLAUDE.md .claude/CLAUDE.md CLAUDE.local.md; do
+        [ -f "$repo/$f" ] || continue
+        echo "$repo/$f"
+        import_tree "$repo/$f" 4
+    done
+    find "$repo/.claude/rules" -name '*.md' 2>/dev/null | sort | while IFS= read -r f; do
+        [ "$(has_paths "$f")" = "no" ] && echo "$f"
+    done
+}
+
+audit_always_loaded() {
+    loaded="$(always_loaded | awk '!seen[$0]++')"
+    total="$(echo "$loaded" | while IFS= read -r f; do [ -n "$f" ] && cat "$f"; done | wc -l | tr -d ' ')"
+    echo "ALWAYS LOADED: $total lines"
+    echo "$loaded" | while IFS= read -r f; do
+        [ -n "$f" ] && echo "  ${f#"$repo"/} ($(wc -l < "$f" | tr -d ' ') lines)"
+    done
+} 2>/dev/null
+
 # Code that names CLAUDE.md may parse its sections, so /setup must not move them.
 # shortcut: tracked files and the literal name only; a script that builds the
 # path from parts is missed. Upgrade if a real repo shows one.
@@ -341,6 +390,7 @@ audit_native_memory() {
 audit() {
     header
     audit_claude_md
+    audit_always_loaded
     audit_claude_md_readers
     audit_ignored_homes
     audit_rules

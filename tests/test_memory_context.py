@@ -552,3 +552,127 @@ def test_a_worktree_of_a_bare_repo_keeps_its_own_state(repo: Path) -> None:
 
     assert "STATE:" not in out
     assert "- wiring the parser" in out
+
+
+def test_audit_totals_the_lines_of_claude_md(repo: Path) -> None:
+    (repo / "CLAUDE.md").write_text("# App\n\none\n")
+
+    out = run(repo, "audit")
+
+    assert "ALWAYS LOADED: 3 lines\n  CLAUDE.md (3 lines)\n" in out
+
+
+def test_audit_reports_nothing_always_loaded_without_instructions(
+    repo: Path,
+) -> None:
+    assert "ALWAYS LOADED: 0 lines\n" in run(repo, "audit")
+
+
+def test_audit_counts_a_file_claude_md_imports(repo: Path) -> None:
+    (repo / "CLAUDE.md").write_text("# App\nSee @docs/notes.md for more.\n")
+    (repo / "docs").mkdir()
+    (repo / "docs" / "notes.md").write_text("a\nb\nc\n")
+
+    out = run(repo, "audit")
+
+    assert "ALWAYS LOADED: 5 lines\n" in out
+    assert "  docs/notes.md (3 lines)\n" in out
+
+
+def test_audit_resolves_an_import_from_the_file_that_holds_it(
+    repo: Path,
+) -> None:
+    (repo / "CLAUDE.md").write_text("@docs/a.md\n")
+    (repo / "docs").mkdir()
+    (repo / "docs" / "a.md").write_text("x\n@b.md\n")
+    (repo / "docs" / "b.md").write_text("1\n2\n3\n4\n")
+
+    out = run(repo, "audit")
+
+    assert "ALWAYS LOADED: 7 lines\n" in out
+    assert "  docs/b.md (4 lines)\n" in out
+
+
+def test_audit_follows_imports_four_hops_and_no_further(repo: Path) -> None:
+    (repo / "CLAUDE.md").write_text("@h1.md\n")
+    for n in range(1, 6):
+        (repo / f"h{n}.md").write_text(f"@h{n + 1}.md\n")
+
+    out = run(repo, "audit")
+
+    assert "ALWAYS LOADED: 5 lines\n" in out
+    assert "h5.md" not in out
+
+
+def test_audit_stops_at_an_import_cycle(repo: Path) -> None:
+    (repo / "CLAUDE.md").write_text("@a.md\n")
+    (repo / "a.md").write_text("@CLAUDE.md\nx\n")
+
+    assert "ALWAYS LOADED: 3 lines\n" in run(repo, "audit")
+
+
+def test_audit_counts_a_file_imported_twice_once(repo: Path) -> None:
+    (repo / "CLAUDE.md").write_text("@notes.md\n")
+    (repo / "CLAUDE.local.md").write_text("@notes.md\n")
+    (repo / "notes.md").write_text("a\nb\nc\n")
+
+    assert "ALWAYS LOADED: 5 lines\n" in run(repo, "audit")
+
+
+def test_audit_skips_an_import_in_backticks_or_a_code_fence(
+    repo: Path,
+) -> None:
+    (repo / "CLAUDE.md").write_text("`@notes.md`\n```\n@notes.md\n```\n")
+    (repo / "notes.md").write_text("a\nb\nc\n")
+
+    assert "ALWAYS LOADED: 4 lines\n" in run(repo, "audit")
+
+
+def test_audit_skips_an_at_name_that_is_not_a_file(repo: Path) -> None:
+    (repo / "CLAUDE.md").write_text("Use @anthropic-ai/sdk here.\n")
+
+    assert "ALWAYS LOADED: 1 lines\n" in run(repo, "audit")
+
+
+def test_audit_counts_an_import_from_the_home_folder(repo: Path) -> None:
+    (repo / "CLAUDE.md").write_text("@~/mine.md\n")
+    (repo.parent / "mine.md").write_text("a\nb\n")
+
+    assert "ALWAYS LOADED: 3 lines\n" in run(repo, "audit")
+
+
+def test_audit_counts_claude_local_md(repo: Path) -> None:
+    (repo / "CLAUDE.md").write_text("# App\n")
+    (repo / "CLAUDE.local.md").write_text("mine\nalso mine\n")
+
+    out = run(repo, "audit")
+
+    assert "ALWAYS LOADED: 3 lines\n" in out
+    assert "  CLAUDE.local.md (2 lines)\n" in out
+
+
+def test_audit_counts_a_rule_without_paths(repo: Path) -> None:
+    (repo / "CLAUDE.md").write_text("# App\n")
+    write_rule(repo, "plain.md", "be kind\nalways\n")
+
+    out = run(repo, "audit")
+
+    assert "ALWAYS LOADED: 3 lines\n" in out
+    assert "  .claude/rules/plain.md (2 lines)\n" in out
+
+
+def test_audit_leaves_a_rule_with_paths_out_of_the_total(repo: Path) -> None:
+    (repo / "CLAUDE.md").write_text("# App\n")
+    write_rule(repo, "scoped.md", "---\npaths: ['src/**']\n---\nx\n")
+
+    assert "ALWAYS LOADED: 1 lines\n" in run(repo, "audit")
+
+
+def test_audit_counts_an_import_on_a_line_that_is_not_utf8(
+    repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("LC_ALL", "en_US.UTF-8")
+    (repo / "CLAUDE.md").write_bytes(b"caf\xe9 @notes.md\n")
+    (repo / "notes.md").write_text("a\nb\n")
+
+    assert "ALWAYS LOADED: 3 lines\n" in run(repo, "audit")
