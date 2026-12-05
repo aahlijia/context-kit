@@ -35,7 +35,11 @@ step is done, report "Nothing to change" and stop.
    `/context-kit:setup`. Stop.
 2. **Sort `CLAUDE.md`.** Read it. Name each section's home from the
    table. Propose a move for every section whose home is elsewhere. A
-   file that is already lean gets no proposals.
+   file that is already lean gets no proposals. `CLAUDE.md READERS` is
+   code that names the file: search each one for `CLAUDE.md` (skip
+   generated files and tests that only use it as a fixture). A section
+   that code parses stays where it is; list it with the file that reads
+   it, so the user can decide instead of finding a broken script later.
 3. **Homes block.** If `MEMORY GITIGNORE: ignored`, skip this step and
    say why in one line: git ignores `.memories/` here, so the block
    would point everyone else at files they don't have. Otherwise, if

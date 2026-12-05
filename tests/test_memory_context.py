@@ -231,6 +231,28 @@ def test_audit_reports_the_homes_block_present(repo: Path) -> None:
     assert "HOMES BLOCK: present\n" in run(repo, "audit")
 
 
+def test_audit_reports_no_claude_md_readers(repo: Path) -> None:
+    assert "CLAUDE.md READERS: none\n" in run(repo, "audit")
+
+
+def test_audit_lists_code_that_names_claude_md(repo: Path) -> None:
+    guard = '{"ask": ["Edit(/CLAUDE.md)"]}\n'
+    scripts = repo / "scripts"
+    scripts.mkdir()
+    (scripts / "gen.py").write_text('T = Path("CLAUDE.md").read_text()\n')
+    (repo / "notes.md").write_text("See CLAUDE.md.\n")
+    for folder in (repo / ".claude", repo / "examples" / "demo" / ".claude"):
+        folder.mkdir(parents=True)
+        (folder / "settings.json").write_text(guard)
+    git(repo, "add", ".")
+
+    out = run(repo, "audit")
+
+    assert "CLAUDE.md READERS:\n  scripts/gen.py\n" in out
+    assert "notes.md" not in out
+    assert "settings.json" not in out
+
+
 def test_audit_reports_no_rules(repo: Path) -> None:
     assert "RULES: none\n" in run(repo, "audit")
 

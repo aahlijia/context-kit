@@ -245,6 +245,19 @@ audit_claude_md() {
     fi
 }
 
+# Code that names CLAUDE.md may parse its sections, so /setup must not move them.
+# shortcut: tracked files and the literal name only; a script that builds the
+# path from parts is missed. Upgrade if a real repo shows one.
+audit_claude_md_readers() {
+    readers="$(git -C "$repo" grep -l -F 'CLAUDE.md' -- . ':(exclude)*.md' ':(exclude).claude/*' ':(exclude)*/.claude/*' 2>/dev/null | head -20)"
+    if [ -z "$readers" ]; then
+        echo "CLAUDE.md READERS: none"
+        return
+    fi
+    echo "CLAUDE.md READERS:"
+    echo "$readers" | sed 's/^/  /'
+}
+
 audit_rules() {
     rules="$(cd "$repo/.claude/rules" 2>/dev/null && find . -name '*.md' | sed 's|^\./||' | sort)"
     if [ -z "$rules" ]; then
@@ -294,6 +307,7 @@ audit_native_memory() {
 audit() {
     header
     audit_claude_md
+    audit_claude_md_readers
     audit_rules
     audit_memory_gitignore
     audit_ask_rules
