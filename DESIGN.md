@@ -62,6 +62,7 @@ learned is still in your repo, readable by you and by Claude.
 | In flight, next steps, blockers | `.memories/current_state.md` | Digest at session start, full on `/load` |
 | Decisions and gotchas | `.memories/decisions.md`, `gotchas.md` | Gotchas on `/load`, decisions by topic |
 | Save history | `.memories/session_log.md` | Top 3 on `/load` |
+| Facts about the machine that hold in every repo | User `~/.claude/CLAUDE.md` | Always, by Claude Code |
 | How the user likes to work | Native auto memory | Always, by Claude Code |
 | Symbols, call graphs | dekko | On demand |
 

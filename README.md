@@ -86,6 +86,7 @@ it gets, the less of it Claude follows.
 | Something that must happen every time | A hook in `.claude/settings.json` |
 | Decisions and traps | `.memories/decisions.md`, `.memories/gotchas.md` |
 | In-flight work | `.memories/current_state.md` |
+| Facts about your machine that hold in every repo | Your own `~/.claude/CLAUDE.md` |
 | Personal preferences | Claude Code's own auto memory |
 
 It shows the whole list first, applies only what you accept, and never
