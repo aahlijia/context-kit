@@ -447,3 +447,108 @@ def test_a_repo_under_a_folder_named_dream_keeps_its_memory(
 
     assert "wiring the parser" in run(repo, "digest")
     assert "STATUS: first save" not in run(repo, "save")
+
+
+def commit_memory(repo: Path, name: str, text: str) -> None:
+    """Write one memory file and commit it, as decisions and gotchas are."""
+    write_memory(repo, name, text)
+    git(repo, "add", f".memories/{name}")
+    git(repo, "commit", "-q", "-m", f"add {name}")
+
+
+def add_worktree(repo: Path) -> Path:
+    """Add a linked worktree of repo, on a branch of its own."""
+    path = repo.parent / "wt"
+    git(repo, "worktree", "add", "-q", "-b", "feature", str(path))
+
+    return path
+
+
+def test_digest_in_a_worktree_reads_the_main_checkouts_state(
+    repo: Path,
+) -> None:
+    commit_memory(repo, "gotchas.md", "- **Trap**: fix\n")
+    write_memory(repo, "current_state.md", STATE)
+    tree = add_worktree(repo)
+
+    assert "In flight:\n- wiring the parser\n" in run(tree, "digest")
+
+
+def test_a_worktree_measures_freshness_from_the_main_checkouts_save(
+    repo: Path,
+) -> None:
+    commit_memory(repo, "gotchas.md", "- **Trap**: fix\n")
+    saved_at(repo, git(repo, "rev-parse", "--short", "HEAD"))
+    tree = add_worktree(repo)
+
+    assert "Last /save: 2026-12-01 (up to date)." in run(tree, "digest")
+
+
+def test_a_worktree_with_no_committed_memory_uses_the_main_checkouts(
+    repo: Path,
+) -> None:
+    write_memory(repo, "current_state.md", STATE)
+    tree = add_worktree(repo)
+
+    assert "In flight:\n- wiring the parser\n" in run(tree, "digest")
+
+
+def test_load_in_a_worktree_shows_the_main_checkouts_state(
+    repo: Path,
+) -> None:
+    commit_memory(repo, "gotchas.md", "- **Trap**: fix\n")
+    write_memory(repo, "current_state.md", STATE)
+    tree = add_worktree(repo)
+
+    assert f"=== current_state.md ===\n{STATE}" in run(tree, "load")
+
+
+def test_save_in_a_worktree_shows_the_main_checkouts_session_log(
+    repo: Path,
+) -> None:
+    commit_memory(repo, "gotchas.md", "- **Trap**: fix\n")
+    saved_at(repo, "abc1234")
+    tree = add_worktree(repo)
+
+    out = run(tree, "save")
+
+    assert "=== session_log.md ===\n- 2026-12-01 | abc1234 |" in out
+
+
+def test_save_in_a_worktree_names_the_folder_state_is_kept_in(
+    repo: Path,
+) -> None:
+    commit_memory(repo, "gotchas.md", "- **Trap**: fix\n")
+    tree = add_worktree(repo)
+
+    assert f"STATE: {repo.resolve()}/.memories " in run(tree, "save")
+
+
+def test_a_first_save_in_a_worktree_names_the_main_checkout(
+    repo: Path,
+) -> None:
+    tree = add_worktree(repo)
+
+    out = run(tree, "save")
+
+    assert "STATUS: first save" in out
+    assert f"STATE: {repo.resolve()}/.memories " in out
+
+
+def test_the_main_checkout_prints_no_state_line(repo: Path) -> None:
+    write_memory(repo, "current_state.md", STATE)
+
+    assert "STATE:" not in run(repo, "save")
+
+
+def test_a_worktree_of_a_bare_repo_keeps_its_own_state(repo: Path) -> None:
+    bare = repo.parent / "bare.git"
+    tree = repo.parent / "wt"
+    git(repo.parent, "clone", "-q", "--bare", str(repo), str(bare))
+    git(bare, "worktree", "add", "-q", str(tree), "main")
+    write_memory(tree, "current_state.md", STATE)
+
+    out = run(tree, "save")
+
+    assert "STATE:" not in out
+    assert "- wiring the parser" in out

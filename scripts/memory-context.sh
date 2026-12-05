@@ -25,6 +25,14 @@ in_git=0
 git rev-parse --git-dir >/dev/null 2>&1 && in_git=1
 repo="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
 
+# The main checkout, when this is a linked worktree of one. Not a
+# submodule or a worktree of a bare repo: neither has a main checkout.
+main=""
+common="$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null)"
+case "$common" in
+    */.git) [ "${common%/.git}" -ef "$repo" ] || main="${common%/.git}" ;;
+esac
+
 # /dream keeps its reports and digests in .memories/dream/, and a rejected
 # proposal creates .memories/dream-steering.md. Neither is a memory.
 has_memories() {
@@ -37,14 +45,22 @@ dir=""
 legacy=0
 if has_memories "$repo/.memories"; then
     dir="$repo/.memories"
+elif [ -n "$main" ] && has_memories "$main/.memories"; then
+    dir="$main/.memories"
 elif has_memories "$repo/.serena/memories"; then
     dir="$repo/.serena/memories"
     legacy=1
 fi
 
+# Where current_state.md and session_log.md live. git ignores both, so a
+# worktree has no copy and loses any it writes when it is removed: every
+# worktree shares the main checkout's, as Claude Code does with auto memory.
+state_dir="$dir"
+if [ -n "$main" ] && [ "$legacy" -eq 0 ]; then state_dir="$main/.memories"; fi
+
 # Top session_log entry: "- DATE | SHA | session ID | summary".
 last_line=""
-[ -n "$dir" ] && last_line="$(grep -m1 '^- ' "$dir/session_log.md" 2>/dev/null)"
+[ -n "$state_dir" ] && last_line="$(grep -m1 '^- ' "$state_dir/session_log.md" 2>/dev/null)"
 last_date="$(printf '%s' "$last_line" | awk -F' [|] ' '{sub(/^- /, "", $1); print $1}')"
 last_sha="$(printf '%s' "$last_line" | awk -F' [|] ' '{print $2}' | tr -d ' ')"
 
@@ -74,7 +90,6 @@ section() {
 
 # Newest ECC /save-session handoff, if it's dated after the last save.
 newer_handoff() {
-    common="$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null)"
     if [ -n "$common" ]; then
         project="$(basename "$(dirname "$common")")"
     else
@@ -107,10 +122,10 @@ gotcha_titles() {
 }
 
 show() {
-    [ -f "$dir/$1" ] || return
+    [ -f "$state_dir/$1" ] || return
     echo
     echo "=== $1 ==="
-    cat "$dir/$1"
+    cat "$state_dir/$1"
 }
 
 header() {
@@ -121,6 +136,9 @@ header() {
         echo "MEMORY: $dir (legacy Serena, read-only until /save migrates it)"
     else
         echo "MEMORY: $dir"
+    fi
+    if [ -n "$state_dir" ] && [ "$state_dir" != "$dir" ]; then
+        echo "STATE: $state_dir (linked worktree: current_state.md and session_log.md are kept in the main checkout)"
     fi
     if [ -n "$dir" ]; then
         echo "FILES:"
@@ -133,7 +151,7 @@ header() {
 
 digest() {
     [ -z "$dir" ] && exit 0
-    state="$dir/current_state.md"
+    state="$state_dir/current_state.md"
     echo "[context-kit] Project memory for this repo is in ${dir#"$repo"/}/"
     echo "Last /save: ${last_date:-never} ($(freshness))."
     inflight="$(section "$state" "In flight" | head -6)"
@@ -174,10 +192,10 @@ load() {
     [ -z "$dir" ] && return
     show current_state.md
     gotcha_titles
-    if [ -f "$dir/session_log.md" ]; then
+    if [ -f "$state_dir/session_log.md" ]; then
         echo
         echo "=== session_log.md (top 3) ==="
-        grep '^- ' "$dir/session_log.md" | head -3
+        grep '^- ' "$state_dir/session_log.md" | head -3
     fi
 }
 

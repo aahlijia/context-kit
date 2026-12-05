@@ -38,6 +38,15 @@ Memories live in `<repo>/.memories/<name>.md`:
 | `gotchas` | Non-obvious traps, each with its fix | Append, drop obsolete, cap ~30 | Yes |
 | `<topic>` | Durable notes on one area that fit nowhere else | Edit when it changes | Yes |
 
+**A `STATE:` line above** means this session is in a linked git
+worktree. git ignores `current_state` and `session_log`, so a copy
+written here would be deleted with the worktree. Write those two in the
+`STATE` folder (`mkdir -p` it first if it is missing); every worktree of
+the repo shares them. Keep the in-flight items the copy above holds for
+other branches, and name this branch on the ones you add. Everything
+else goes in this worktree's `.memories/` as usual and is committed on
+its branch.
+
 **Not here:** overview, layout, build/test commands, conventions, and
 "definition of done". Those belong in the repo's `CLAUDE.md`, which
 Claude Code loads on its own. Also not here: user preferences (native
