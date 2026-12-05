@@ -791,6 +791,16 @@ def test_secret_shaped_strings_never_reach_a_digest(
     assert "[REDACTED]" in digest
 
 
+def test_a_long_run_of_jwt_lookalikes_is_redacted_in_linear_time() -> None:
+    # \b matched before every eyJ after a dash, each start scanning on.
+    text = "eyJ-" * 20_000
+
+    started = time.perf_counter()
+    dream_digest.redact(text)
+
+    assert time.perf_counter() - started < 1
+
+
 def test_a_secret_cut_off_by_a_length_limit_leaves_nothing_behind(
     env: Env,
 ) -> None:

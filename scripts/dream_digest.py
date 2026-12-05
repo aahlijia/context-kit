@@ -144,7 +144,10 @@ REDACTIONS = [
     (re.compile(r"\b(?:gh[pousr]_|github_pat_)\w{20,}"), REDACTED),
     (re.compile(r"\bsk-[\w-]{20,}"), REDACTED),
     (re.compile(r"\bxox[abprs]-[\w-]{10,}"), REDACTED),
-    (re.compile(r"\beyJ[\w-]{10,}\.[\w-]{10,}\.[\w-]+"), REDACTED),
+    # Not \b: it matched before every eyJ in "eyJ-eyJ-...", and each
+    # start scanned the whole run for the dot. A JWT glued to a dash
+    # is missed.
+    (re.compile(r"(?<![\w-])eyJ[\w-]{10,}\.[\w-]{10,}\.[\w-]+"), REDACTED),
     (
         re.compile(r"\b(bearer|basic)\s+[\w.~+/=-]{16,}", re.I),
         rf"\1 {REDACTED}",
