@@ -85,9 +85,11 @@ step is done, report "Nothing to change" and stop.
    for the user's choice. If the note above already accepts or rejects
    proposals, apply that choice without asking again.
 7. **Apply** the accepted ones. Moved text keeps its wording and takes
-   the home's format. Remove it from `CLAUDE.md` in the same step, so no
-   fact has two homes. Apply the guard last: it starts prompting on
-   `CLAUDE.md` edits as soon as it exists.
+   the home's format. Write the new home first, then remove the text
+   from `CLAUDE.md`, so no fact has two homes. If a write fails, leave
+   that section in `CLAUDE.md` and say so: a fact with no home is
+   worse than one with two. Apply the guard last: it starts prompting
+   on `CLAUDE.md` edits as soon as it exists.
 
 ## Report
 
