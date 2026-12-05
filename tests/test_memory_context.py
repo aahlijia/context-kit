@@ -375,3 +375,16 @@ def test_digest_without_the_flag_never_nudges(repo: Path) -> None:
     write_transcripts(repo, 12, age_days=1)
 
     assert "/dream" not in run(repo, "digest")
+
+
+def test_a_repo_under_a_folder_named_dream_keeps_its_memory(
+    tmp_path: Path,
+) -> None:
+    repo = tmp_path / "dream" / "app"
+    repo.mkdir(parents=True)
+    git(repo, "init", "-q", "-b", "main")
+    commit(repo, "a.txt")
+    write_memory(repo, "current_state.md", STATE)
+
+    assert "wiring the parser" in run(repo, "digest")
+    assert "STATUS: first save" not in run(repo, "save")

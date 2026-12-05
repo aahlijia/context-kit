@@ -28,7 +28,7 @@ repo="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
 # /dream keeps its reports and digests in .memories/dream/. They are its
 # working files, not memories.
 has_memories() {
-    [ -n "$(find "$1" -name '*.md' -not -path '*/dream/*' 2>/dev/null | head -1)" ]
+    [ -n "$(find "$1" -name '*.md' -not -path "$1/dream/*" 2>/dev/null | head -1)" ]
 }
 
 # Where memories live: .memories/, or the legacy Serena folder. An empty
