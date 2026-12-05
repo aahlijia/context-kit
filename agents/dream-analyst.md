@@ -34,8 +34,10 @@ guess, reconstruct or repeat a value.
 - `PROMPTS`: what the user typed, numbered. Flags: `[queued]` typed
   while Claude was working, `[suggested]` an accepted suggestion,
   `[after-interrupt]` and `[after-rejection]` typed right after the
-  user stopped Claude or refused a tool call. A flagged prompt that
-  tells Claude to do something differently is an explicit correction.
+  user stopped Claude or refused a tool call, `[sdk]` sent by a script
+  or `claude -p`, not typed by a person. Apart from `[sdk]`, a flagged
+  prompt that tells Claude to do something differently is an explicit
+  correction.
 - `EVENTS`, in time order:
   - `FAIL tool: command`, then the first and last line of the error,
     then `then:` the next call of the same tool and how it ended. An
