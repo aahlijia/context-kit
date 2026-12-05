@@ -204,9 +204,15 @@ everything in one pass: repo, memory folder, file list, last save,
 freshness, commits since, git status, core file contents. Bash 3.2,
 never errors out. Freshness covers up to date, N commits since, saved
 HEAD not in history, and saved HEAD on another branch. `audit` adds
-what `/setup` needs: `CLAUDE.md` length, rules with and without
-`paths:`, the state of `.memories/.gitignore`, whether the ask rules
-exist. A run takes about 0.13 seconds here.
+what `/setup` needs. It finds `CLAUDE.md` at the root or in `.claude/`,
+counts its lines, and checks for the "Where context lives" block. It
+lists tracked code that names `CLAUDE.md`, because a script that
+parses a section means that section stays put. It names the homes git
+ignores, since moving text from a tracked `CLAUDE.md` into one takes it
+out of the repo. Then come rules with and without `paths:`, the state
+of `.memories/.gitignore`, whether the ask rules exist, and how many
+native memory files there are. Here `audit` takes about 0.1 seconds
+and `digest --nudge`, the startup hook, about 55 ms.
 
 **SessionStart hook.** Runs `digest` after resume, `/clear` and
 compaction, and `digest --nudge` at startup. Prints nothing in a repo
