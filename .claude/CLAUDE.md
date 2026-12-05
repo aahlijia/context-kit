@@ -25,6 +25,7 @@ the user accepts or rejects. Usage is in `README.md`, the reasoning in
 ## Commands
 
 - Test: `uv run pytest -q`
+- Test on stock Python 3.9: `uv run --isolated --no-project --python /usr/bin/python3 --with pytest pytest -q -p no:cacheprovider tests/test_dream_digest.py`
 - Lint: `uv run ruff check . && uv run ruff format --check .`
 - Validate the plugin: `claude plugin validate . --strict`
 - Try a change without installing: `claude --plugin-dir .`
