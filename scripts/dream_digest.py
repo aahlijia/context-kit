@@ -118,7 +118,7 @@ BATCH_BYTES = 80_000
 STEERING_CHARS = 4000
 STALE_SHOWN = 8
 
-CD_PREFIX = re.compile(r"^cd\s+(?:\"[^\"]*\"|'[^']*'|\S+)\s*&&\s*")
+CD_PREFIX = re.compile(r"^cd\s+(\"[^\"]*\"|'[^']*'|\S+)\s*&&\s*")
 REF = re.compile(r"`([^`\s]+)`")
 LINE_SUFFIX = re.compile(r":\d+(-\d+)?$")
 EXTENSION = re.compile(r"\.[A-Za-z]\w{0,5}$")
@@ -223,8 +223,22 @@ def shorten(text: str, repo: str) -> str:
 
 
 def normal(text: str, repo: str) -> str:
-    """A command or path on one line, without a leading `cd x &&`."""
-    return CD_PREFIX.sub("", " ".join(shorten(text, repo).split()))
+    """A command or path on one line, without a leading cd to the root.
+
+    A cd anywhere else stays: the same command in two folders is two
+    patterns.
+    """
+    # shortcut: a session started in a subfolder runs plain commands
+    # there, and they count as the root's. Track the record's cwd if
+    # that ever merges real patterns.
+    flat = " ".join(text.split())
+    cd = CD_PREFIX.match(flat)
+    if cd:
+        target = os.path.expanduser(cd.group(1).strip("\"'"))
+        if os.path.normpath(target) in (os.path.normpath(repo), "."):
+            flat = flat[cd.end() :]
+
+    return shorten(flat, repo)
 
 
 def text_of(content: object) -> str:

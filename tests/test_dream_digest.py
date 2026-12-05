@@ -897,12 +897,23 @@ def test_a_digest_is_capped_at_six_kilobytes(env: Env) -> None:
 def test_index_counts_the_sessions_a_command_failed_in(env: Env) -> None:
     for n, fails in enumerate([True, True, False]):
         session = one_session(f"{n}aaaaaaa-000{n}")
-        session.run("cd /repo && npm test --watch=false", "boom", fails)
+        session.run(f"cd {env.repo} && npm test --watch=false", "boom", fails)
         session.write(env.sessions)
 
     index = env.collect()
 
     assert "- Bash `npm test --watch=false`: 2 of 3 sessions\n" in index
+
+
+def test_index_keeps_one_command_run_in_two_folders_apart(env: Env) -> None:
+    for n, folder in enumerate(["frontend", "backend"]):
+        session = one_session(f"{n}aaaaaaa-000{n}")
+        session.run(f"cd {folder} && npm test", "boom", error=True)
+        session.write(env.sessions)
+
+    index = env.collect()
+
+    assert "FAILED IN 2+ SESSIONS" not in index
 
 
 def test_index_batches_digests_twenty_at_a_time(env: Env) -> None:
