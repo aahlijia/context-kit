@@ -36,8 +36,11 @@ step is done, report "Nothing to change" and stop.
 2. **Sort `CLAUDE.md`.** Read it. Name each section's home from the
    table. Propose a move for every section whose home is elsewhere. A
    file that is already lean gets no proposals.
-3. **Homes block.** If `HOMES BLOCK: absent`, propose adding this to
-   `CLAUDE.md`, replacing any existing "where things live" section:
+3. **Homes block.** If `MEMORY GITIGNORE: ignored`, skip this step and
+   say why in one line: git ignores `.memories/` here, so the block
+   would point everyone else at files they don't have. Otherwise, if
+   `HOMES BLOCK: absent`, propose adding this to `CLAUDE.md`, replacing
+   any existing "where things live" section:
 
    ```markdown
    ## Where context lives
@@ -53,10 +56,10 @@ step is done, report "Nothing to change" and stop.
    - Personal preferences: native auto memory, never project state.
    ```
 
-4. **`.memories/`.** If `MEMORY GITIGNORE` is not `ok`, propose
-   `.memories/.gitignore` holding the two lines `current_state.md` and
-   `session_log.md`. Those two change every session and are personal;
-   decisions and gotchas are committed.
+4. **`.memories/`.** If `MEMORY GITIGNORE` is `missing` or
+   `incomplete`, propose `.memories/.gitignore` holding the two lines
+   `current_state.md` and `session_log.md`. Those two change every
+   session and are personal; decisions and gotchas are committed.
 5. **Curated-tier guard (optional).** If `ASK RULES: absent`, offer to
    merge this into `.claude/settings.json`, so no session rewrites
    always-loaded instructions without the user seeing it:

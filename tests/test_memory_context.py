@@ -263,6 +263,13 @@ def test_audit_accepts_a_complete_memory_gitignore(repo: Path) -> None:
     assert "MEMORY GITIGNORE: ok\n" in run(repo, "audit")
 
 
+def test_audit_reports_memory_ignored_by_the_repo(repo: Path) -> None:
+    (repo / ".gitignore").write_text(".memories/\n")
+    write_memory(repo, ".gitignore", "current_state.md\nsession_log.md\n")
+
+    assert "MEMORY GITIGNORE: ignored\n" in run(repo, "audit")
+
+
 def test_audit_reports_ask_rules_absent(repo: Path) -> None:
     assert "ASK RULES: absent\n" in run(repo, "audit")
 

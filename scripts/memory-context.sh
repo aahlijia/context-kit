@@ -259,7 +259,10 @@ audit_rules() {
 
 audit_memory_gitignore() {
     ignore="$repo/.memories/.gitignore"
-    if [ ! -f "$ignore" ]; then
+    # decisions.md is meant to be committed; if git ignores it, the repo keeps all memory private.
+    if git -C "$repo" check-ignore -q .memories/decisions.md 2>/dev/null; then
+        echo "MEMORY GITIGNORE: ignored"
+    elif [ ! -f "$ignore" ]; then
         echo "MEMORY GITIGNORE: missing"
     elif grep -qx 'current_state.md' "$ignore" && grep -qx 'session_log.md' "$ignore"; then
         echo "MEMORY GITIGNORE: ok"
