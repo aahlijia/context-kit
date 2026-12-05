@@ -25,10 +25,10 @@ in_git=0
 git rev-parse --git-dir >/dev/null 2>&1 && in_git=1
 repo="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
 
-# /dream keeps its reports and digests in .memories/dream/. They are its
-# working files, not memories.
+# /dream keeps its reports and digests in .memories/dream/, and a rejected
+# proposal creates .memories/dream-steering.md. Neither is a memory.
 has_memories() {
-    [ -n "$(find "$1" -name '*.md' -not -path "$1/dream/*" 2>/dev/null | head -1)" ]
+    [ -n "$(find "$1" -name '*.md' -not -path "$1/dream/*" -not -name dream-steering.md 2>/dev/null | head -1)" ]
 }
 
 # Where memories live: .memories/, or the legacy Serena folder. An empty

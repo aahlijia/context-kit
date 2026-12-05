@@ -371,6 +371,15 @@ def test_dream_output_alone_is_not_project_memory(repo: Path) -> None:
     assert run(repo, "digest") == ""
 
 
+def test_a_dream_steering_file_alone_is_not_project_memory(
+    repo: Path,
+) -> None:
+    write_dream_output(repo)
+    write_memory(repo, "dream-steering.md", "## Focus on\n\n## Ignore\n")
+
+    assert run(repo, "digest") == ""
+
+
 def write_transcripts(repo: Path, count: int, age_days: float) -> None:
     """Create empty session transcripts for the repo, backdated."""
     folder = repo.parent / ".claude" / "projects" / project_slug(repo)
