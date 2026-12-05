@@ -109,6 +109,8 @@ THEN_CHARS = 80
 ERROR_CHARS = 160
 DRIFT_SAMPLE = 100
 REWRITTEN = ("current_state.md", "session_log.md", "dream-steering.md")
+# Old paths here are rejected or superseded options, not wrong memory.
+HISTORY = ("decisions.md",)
 CONVERSATION = re.compile(r'"type":\s?"(?:user|assistant|system)"')
 REPEAT_MIN = 3
 BATCH_FILES = 20
@@ -1124,6 +1126,9 @@ def stale_refs(repo: Path) -> list[str]:
     folders = named_folders(repo, list(texts.values()))
     stale = []
     for source, text in texts.items():
+        if source.name in HISTORY:
+            continue
+
         lines = text.splitlines()
         for number, line in enumerate(lines, 1):
             for token in REF.findall(line):

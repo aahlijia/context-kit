@@ -1271,6 +1271,24 @@ def test_stale_refs_resolve_a_path_under_a_folder_the_context_names(
     assert refs == [".memories/gotchas.md:1 `v2/`"]
 
 
+def test_stale_refs_skip_the_decision_log_but_use_its_folders(
+    env: Env,
+) -> None:
+    # Old paths in a decision log are history: rejected or superseded.
+    (env.repo / "docs" / "v0").mkdir(parents=True)
+    (env.repo / ".memories").mkdir()
+    (env.repo / ".memories" / "decisions.md").write_text(
+        "- Reports in `docs/`. **Rejected:** `plugins/dekko/`.\n"
+    )
+    (env.repo / ".memories" / "gotchas.md").write_text(
+        "- Baseline in `v0/`. Gone: `src/gone.py`.\n"
+    )
+
+    refs = dream_digest.stale_refs(env.repo)
+
+    assert refs == [".memories/gotchas.md:1 `src/gone.py`"]
+
+
 def test_stale_refs_flag_a_path_too_long_to_exist(env: Env) -> None:
     long = "a" * 300
     (env.repo / "CLAUDE.md").write_text(f"See `{long}/x.py` and `{long}/`.\n")

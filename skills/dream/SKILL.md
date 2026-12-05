@@ -35,6 +35,7 @@ python3 ${CLAUDE_PLUGIN_ROOT}/scripts/dream_digest.py collect
 - `WARNING`: pass it on to the user before anything else.
 - `FAILED IN 2+ SESSIONS`, `DENIED IN 2+ SESSIONS`: exact counts.
 - `STALE REFS`: paths named in the repo's context that no longer exist.
+  The decision log is left out, since its old paths are history.
 - `STEERING`: the user's standing instructions for dreams. `## Ignore`
   lists patterns never to propose again. If it ends with a "cut" note,
   Read `.memories/dream-steering.md` before step 2.
