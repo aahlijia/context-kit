@@ -72,6 +72,10 @@ step is done, report "Nothing to change" and stop.
    }
    ```
 
+   The leading `/` anchors at the repo root, so name the file the audit
+   found: when it shows `CLAUDE.md: .claude/CLAUDE.md`, write
+   `Edit(/.claude/CLAUDE.md)` instead.
+
 6. **Show the proposals** as one numbered list: what moves, from where,
    to where, and the `CLAUDE.md` line count before and after. Then wait
    for the user's choice. If the note above already accepts or rejects
