@@ -1137,11 +1137,48 @@ def in_repo(
     if any(on_disk(repo / folder / path) for folder in folders):
         return True
 
+    return ends_one_of(path, tracked)
+
+
+def ends_one_of(path: str, names: list[str]) -> bool:
+    """Whether one of these /-prefixed names ends with the path.
+
+    A folder path may also sit in the middle of a name.
+    """
     probe = f"/{path}"
     if path.endswith("/"):
-        return any(probe in name for name in tracked)
+        return any(probe in name for name in names)
 
-    return any(name.endswith(probe) for name in tracked)
+    return any(name.endswith(probe) for name in names)
+
+
+def past_paths(repo: Path, paths: list[str]) -> list[str] | None:
+    """The /-prefixed names in git history that end like these paths.
+
+    None when the repo has no commits, so history rules nothing out.
+    """
+    if not paths or not git(repo, "rev-parse", "--verify", "-q", "HEAD"):
+        return None
+
+    # A path such as pages/[id].tsx is literal: wrap glob characters.
+    specs = [
+        ":(glob)**/"
+        + re.sub(r"([\[?*])", r"[\1]", path)
+        + ("**" if path.endswith("/") else "")
+        for path in paths
+    ]
+    found = git(
+        repo,
+        "log",
+        "--all",
+        "--no-renames",
+        "--format=",
+        "--name-only",
+        "--",
+        *specs,
+    )
+
+    return [f"/{name}" for name in set(found.splitlines()) if name]
 
 
 def repo_path(token: str) -> str:
@@ -1163,15 +1200,19 @@ def repo_path(token: str) -> str:
     return ""
 
 
-def stale_refs(repo: Path) -> list[str]:
-    """Backticked repo paths in context files that no longer exist."""
+def missing_refs(repo: Path) -> list[tuple[str, str]]:
+    """Backticked repo paths in context files that are not there now.
+
+    Returns:
+        Each as its `file:line token` reference and the path it names.
+    """
     tracked = [f"/{name}" for name in git(repo, "ls-files").splitlines()]
     texts = {
         source: source.read_text(encoding="utf-8", errors="replace")
         for source in context_files(repo)
     }
     folders = named_folders(repo, list(texts.values()))
-    stale = []
+    missing = []
     for source, text in texts.items():
         if source.name in HISTORY:
             continue
@@ -1182,9 +1223,25 @@ def stale_refs(repo: Path) -> list[str]:
                 path = repo_path(token)
                 if path and not in_repo(path, repo, tracked, folders):
                     where = source.relative_to(repo)
-                    stale.append(f"{where}:{number} `{token}`")
+                    missing.append((f"{where}:{number} `{token}`", path))
 
-    return stale
+    return missing
+
+
+def stale_refs(repo: Path) -> list[str]:
+    """Paths in context files that the repo once had and has no longer.
+
+    A remote branch, a domain, a build folder or a folder named in
+    another repo was never here, so it is not stale.
+    """
+    missing = missing_refs(repo)
+    history = past_paths(repo, [path for _, path in missing])
+
+    return [
+        ref
+        for ref, path in missing
+        if history is None or ends_one_of(path, history)
+    ]
 
 
 def steering(repo: Path) -> list[str]:

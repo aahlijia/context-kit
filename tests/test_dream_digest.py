@@ -1092,6 +1092,44 @@ def tracked_repo(env: Env, *files: str) -> None:
     subprocess.run(["git", "add", "-A"], cwd=env.repo, check=True)
 
 
+def commit_all(env: Env) -> None:
+    """Commit everything in the test repo, whatever the user's git config."""
+    subprocess.run(["git", "add", "-A"], cwd=env.repo, check=True)
+    config = ["-c", "user.name=t", "-c", "user.email=t@example.com"]
+    config += ["-c", "commit.gpgsign=false"]
+    subprocess.run(
+        ["git", *config, "commit", "-q", "--no-verify", "-m", "step"],
+        cwd=env.repo,
+        check=True,
+    )
+
+
+def test_stale_refs_flag_only_paths_the_repo_once_had(env: Env) -> None:
+    tracked_repo(env, "src/old.py", "src/kept.py")
+    commit_all(env)
+    (env.repo / "src" / "old.py").unlink()
+    commit_all(env)
+    (env.repo / "CLAUDE.md").write_text(
+        "Moved: `src/old.py`. Kept: `src/kept.py`.\n"
+        "Not repo paths: `origin/release-1.x`, `github.com/a/b.git`, "
+        "`dist/`, `test/`.\n"
+    )
+
+    assert dream_digest.stale_refs(env.repo) == ["CLAUDE.md:1 `src/old.py`"]
+
+
+def test_stale_refs_read_brackets_in_a_past_path_literally(env: Env) -> None:
+    tracked_repo(env, "pages/[id].tsx", "pages/index.tsx")
+    commit_all(env)
+    (env.repo / "pages" / "[id].tsx").unlink()
+    commit_all(env)
+    (env.repo / "CLAUDE.md").write_text("Route: `pages/[id].tsx`.\n")
+
+    assert dream_digest.stale_refs(env.repo) == [
+        "CLAUDE.md:1 `pages/[id].tsx`"
+    ]
+
+
 def test_stale_refs_accepts_a_path_given_from_a_subfolder(env: Env) -> None:
     tracked_repo(env, "src/pkg/core/util.py")
     (env.repo / "CLAUDE.md").write_text(
