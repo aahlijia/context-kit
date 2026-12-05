@@ -30,8 +30,8 @@ python3 "${CLAUDE_PLUGIN_ROOT}/scripts/dream_digest.py" collect
 - `SESSIONS`: sessions with activity since the last dream. If none were
   analysed and the argument is not `review`, say there is nothing new
   (mention a `PENDING REPORT` if there is one) and stop. If any were
-  unreadable or left for the next run, say so when you finish: running
-  `/dream` again reads the ones left for later.
+  unreadable or left for the next run, say so in the report and when
+  you finish: running `/dream` again reads the ones left for later.
 - `WARNING`: pass it on to the user before anything else.
 - `FAILED IN 2+ SESSIONS`, `DENIED IN 2+ SESSIONS`: exact counts.
 - `STALE REFS`: paths named in the repo's context that no longer exist.
@@ -68,7 +68,9 @@ Turn the findings into proposals.
 
 1. **Keep** a pattern seen in two or more sessions, or one explicit
    correction from the user. Everything else goes under "Below
-   threshold". Drop what `STEERING` says to ignore, and what the
+   threshold", and so does any part of a finding that a proposal
+   leaves out: nothing an analyst reports disappears without a line.
+   Drop what `STEERING` says to ignore, and what the
    `PENDING REPORT` already proposes (read it; mention it instead).
 2. **Check each against the repo.** The command, file or setting it is
    about must exist today. Read what `CLAUDE.md`, the rules, the skills
@@ -77,7 +79,10 @@ Turn the findings into proposals.
    sharper wording or a hook in its place, never a second copy.
 3. **Route** each to one home from the table. A procedure repeated
    across sessions is a skill. Something that must never be skipped is
-   a hook. A call denied or refused in session after session is a
+   a hook. A hook that matches text in a command must let through a
+   command that only quotes it, such as a commit message or a
+   `printf`: test one of each and give the results in the Why, or say
+   it is untested. A call denied or refused in session after session is a
    permission rule. When stopping it was right, propose `deny` or
    `ask`, with what to do instead. Propose `allow` only for the one
    command that was blocked, never a wider pattern, and say in its Why
@@ -100,6 +105,7 @@ Write the report to the `NEXT REPORT` path:
 # Dream report: YYYY-MM-DD
 
 Sessions analysed: N, since <SINCE>. Proposals: K.
+<"Left for the next run: L." and "Unreadable: U.", each only when above zero>
 
 ### 1. <Title> [pending]
 - **Target:** <file, and section if any>
