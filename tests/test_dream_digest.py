@@ -639,6 +639,17 @@ def test_since_that_is_not_a_time_is_refused(env: Env) -> None:
         env.collect("--since", "yesterday")
 
 
+def test_a_memories_file_in_place_of_the_folder_is_an_error(env: Env) -> None:
+    (env.repo / ".memories").write_text("")
+    one_session().write(env.sessions)
+    args = ["collect", "--repo", str(env.repo)]
+
+    code = dream_digest.main([*args, "--transcripts-dir", str(env.sessions)])
+
+    assert code == 1
+    assert "Cannot create .memories/dream/" in env.capsys.readouterr().err
+
+
 def test_mark_makes_the_next_collect_skip_reported_sessions(
     env: Env,
 ) -> None:

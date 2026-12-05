@@ -1284,7 +1284,12 @@ def collect(repo: Path, args: argparse.Namespace) -> int:
         out = Path(args.out).resolve()
         out.mkdir(parents=True, exist_ok=True)
     else:
-        out = work_folder(dream)
+        try:
+            out = work_folder(dream)
+        except OSError as error:
+            reason = f"{relative(dream, repo)}/: {error.strerror}"
+            print(f"Cannot create {reason}.", file=sys.stderr)
+            return 1
 
     last_run = dream / "last_run"
     since = args.since or (
