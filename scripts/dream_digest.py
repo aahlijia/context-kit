@@ -1051,12 +1051,41 @@ def context_files(repo: Path) -> list[Path]:
     ]
 
 
-def in_repo(path: str, repo: Path, tracked: list[str]) -> bool:
-    """Whether a path exists from the repo root or from a subfolder.
+def on_disk(path: Path) -> bool:
+    """Whether a file or folder is there. A name too long to exist is not."""
+    try:
+        return path.exists()
+    except OSError:
+        return False
+
+
+def named_folders(repo: Path, texts: list[str]) -> set[Path]:
+    """The repo root, the folders the context files name, and their parents.
+
+    A path such as `v0/` is often meant under one of these, and folders
+    git ignores are missing from `git ls-files`.
+    """
+    folders = {Path()}
+    for text in texts:
+        for token in REF.findall(text):
+            if token.startswith("/") or ".." in token:
+                continue
+
+            folder = repo / token
+            if on_disk(folder) and folder.is_dir():
+                folders.update((Path(token), *Path(token).parents))
+
+    return folders
+
+
+def in_repo(
+    path: str, repo: Path, tracked: list[str], folders: set[Path]
+) -> bool:
+    """Whether a path exists from a named folder or from a subfolder.
 
     Docs often give paths from a package folder, not the root.
     """
-    if (repo / path).exists():
+    if any(on_disk(repo / folder / path) for folder in folders):
         return True
 
     probe = f"/{path}"
@@ -1088,14 +1117,18 @@ def repo_path(token: str) -> str:
 def stale_refs(repo: Path) -> list[str]:
     """Backticked repo paths in context files that no longer exist."""
     tracked = [f"/{name}" for name in git(repo, "ls-files").splitlines()]
+    texts = {
+        source: source.read_text(encoding="utf-8", errors="replace")
+        for source in context_files(repo)
+    }
+    folders = named_folders(repo, list(texts.values()))
     stale = []
-    for source in context_files(repo):
-        text = source.read_text(encoding="utf-8", errors="replace")
+    for source, text in texts.items():
         lines = text.splitlines()
         for number, line in enumerate(lines, 1):
             for token in REF.findall(line):
                 path = repo_path(token)
-                if path and not in_repo(path, repo, tracked):
+                if path and not in_repo(path, repo, tracked, folders):
                     where = source.relative_to(repo)
                     stale.append(f"{where}:{number} `{token}`")
 

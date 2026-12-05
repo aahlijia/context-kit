@@ -1245,3 +1245,36 @@ def test_the_stamp_is_taken_before_any_session_is_read(
 
     stamp = (env.out / "collect_started").read_text().strip()
     assert stamp == "2020-01-01T00:00:00.000Z"
+
+
+# --- Found in the first real run --------------------------------------
+
+
+def test_stale_refs_resolve_a_path_under_a_folder_the_context_names(
+    env: Env,
+) -> None:
+    # Ignored folders are missing from git ls-files; the docs name them.
+    reports = env.repo / ".testing" / "reports"
+    for folder in ("v0", "v1/round1.9", "v1/round1.10"):
+        (reports / folder).mkdir(parents=True)
+    (env.repo / "CLAUDE.md").write_text(
+        "Reports: `.testing/reports/`, "
+        "newest `.testing/reports/v1/round1.10/`.\n"
+    )
+    (env.repo / ".memories").mkdir()
+    (env.repo / ".memories" / "gotchas.md").write_text(
+        "- Baseline in `v0/`, tracks in `round1.9/`, plan in `v2/`.\n"
+    )
+
+    refs = dream_digest.stale_refs(env.repo)
+
+    assert refs == [".memories/gotchas.md:1 `v2/`"]
+
+
+def test_stale_refs_flag_a_path_too_long_to_exist(env: Env) -> None:
+    long = "a" * 300
+    (env.repo / "CLAUDE.md").write_text(f"See `{long}/x.py` and `{long}/`.\n")
+
+    refs = dream_digest.stale_refs(env.repo)
+
+    assert refs == [f"CLAUDE.md:1 `{long}/x.py`", f"CLAUDE.md:1 `{long}/`"]
