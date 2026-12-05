@@ -55,6 +55,10 @@ step is done, report "Nothing to change" and stop.
    let the user decide. `CLAUDE.local.md` is the user's own and git
    ignores it: project state in it goes to `.memories/`, a preference
    stays.
+   `USER CLAUDE.md` is the user's own file. It loads in every session
+   of every repo and is not in the total. When a proposal moves text
+   into it, show its size before and after beside the total, and don't
+   count those lines as cut: they still load here.
 3. **Homes block.** If `MEMORY GITIGNORE: ignored`, skip this step and
    say why in one line: git ignores `.memories/` here, so the block
    would point everyone else at files they don't have. Otherwise, if

@@ -312,6 +312,21 @@ audit_always_loaded() {
     done
 } 2>/dev/null
 
+# The user's own file loads in every session of every repo. It gets a line
+# beside the total, not a place in it: this repo's /setup doesn't sort it,
+# but a move into it is not a cut, and the size prices that move.
+# shortcut: the file's own lines, not its imports or user rules; upgrade
+# when a real /setup run moves text into one of those.
+audit_user_claude_md() {
+    f="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/CLAUDE.md"
+    if [ ! -f "$f" ]; then
+        echo "USER CLAUDE.md: none"
+        return
+    fi
+    case "$f" in "$HOME"/*) shown="~${f#"$HOME"}" ;; *) shown="$f" ;; esac
+    echo "USER CLAUDE.md: $shown ($(wc -l < "$f" | tr -d ' ') lines)"
+}
+
 # Code that names CLAUDE.md may parse its sections, so /setup must not move them.
 # shortcut: tracked files and the literal name only; a script that builds the
 # path from parts is missed. Upgrade if a real repo shows one.
@@ -391,6 +406,7 @@ audit() {
     header
     audit_claude_md
     audit_always_loaded
+    audit_user_claude_md
     audit_claude_md_readers
     audit_ignored_homes
     audit_rules

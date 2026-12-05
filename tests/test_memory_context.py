@@ -676,3 +676,17 @@ def test_audit_counts_an_import_on_a_line_that_is_not_utf8(
     (repo / "notes.md").write_text("a\nb\n")
 
     assert "ALWAYS LOADED: 3 lines\n" in run(repo, "audit")
+
+
+def test_audit_shows_the_size_of_the_users_own_claude_md(repo: Path) -> None:
+    user = repo.parent / ".claude" / "CLAUDE.md"
+    user.parent.mkdir(parents=True, exist_ok=True)
+    user.write_text("a\nb\nc\n")
+
+    out = run(repo, "audit")
+
+    assert "USER CLAUDE.md: ~/.claude/CLAUDE.md (3 lines)\n" in out
+
+
+def test_audit_says_when_the_user_has_no_claude_md(repo: Path) -> None:
+    assert "USER CLAUDE.md: none\n" in run(repo, "audit")

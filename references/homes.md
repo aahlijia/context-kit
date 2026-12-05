@@ -8,5 +8,5 @@
 | Decisions | `.memories/decisions.md` | `### YYYY-MM-DD: <decision>`, then `- **Why:**` and `- **Rejected:**` |
 | Traps and their fixes | `.memories/gotchas.md` | `- **<Title>**: symptom, then fix` |
 | In-flight work | `.memories/current_state.md` | `## In flight`, `## Next steps`, `## Blockers / open questions` |
-| Facts about this machine that hold in every repo: the shell, the OS, how Claude Code behaves | `~/.claude/CLAUDE.md` | Outside the repo, so the proposal says the text leaves it. Never a fact about this repo |
+| Facts about this machine that hold in every repo: the shell, the OS, how Claude Code behaves | `~/.claude/CLAUDE.md` | Outside the repo, so the proposal says the text leaves it. It loads in every session of every repo, so a move here is not a cut. Never a fact about this repo |
 | Personal preferences | Native auto memory | Never in the repo |
