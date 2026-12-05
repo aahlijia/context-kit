@@ -84,6 +84,7 @@ it gets, the less of it Claude follows.
 | Guidance for one part of the tree | `.claude/rules/<name>.md` with `paths:` |
 | A repeatable procedure | `.claude/skills/<name>/SKILL.md` |
 | Something that must happen every time | A hook in `.claude/settings.json` |
+| A command that may run unasked, or must never run | A `permissions` rule in `.claude/settings.json` |
 | Decisions and traps | `.memories/decisions.md`, `.memories/gotchas.md` |
 | In-flight work | `.memories/current_state.md` |
 | Facts about your machine that hold in every repo | Your own `~/.claude/CLAUDE.md` |
@@ -95,6 +96,13 @@ commits. It also adds a short "Where context lives" section to
 offers a permission rule that makes Claude ask before it edits
 `CLAUDE.md` or a rule file. Run it again any time. On a repo that is
 already sorted it reports nothing to change.
+
+It counts more than `CLAUDE.md`, because more than `CLAUDE.md` loads
+into every session. A file pulled in with an `@path` import loads every
+time. So does `CLAUDE.local.md`, and so does any rule without `paths:`.
+One of my repos had a 47-line `CLAUDE.md` and 172 lines loading at
+startup, most of them in two rules. `/setup` shows that total and sorts
+those files too.
 
 Run it in an interactive session. Claude Code asks you before each
 write under `.claude/`, and that prompt can't be answered in headless
@@ -119,6 +127,13 @@ files out of git. Committing them would conflict on every branch merge,
 and they're personal anyway. Decisions and gotchas travel with the
 repo. Want all of it private? Add `.memories/` to the repo's own
 `.gitignore`.
+
+**Worktrees.** A git worktree is a fresh checkout, so the two ignored
+files aren't in it, and anything saved there would go when the worktree
+is removed. In a linked worktree `/save` and `/load` use the main
+checkout's `current_state.md` and `session_log.md`. Every worktree of a
+repo shares that one pair, the way Claude Code shares auto memory.
+Decisions and gotchas stay on the branch you're on.
 
 The SessionStart hook prints the digest (last save, commits since, in
 flight, next steps, blockers) at startup and again after `/clear` or
@@ -192,6 +207,9 @@ digest adds one line once ten sessions are newer than the last dream.
   repo cloned inside this one counts as a subfolder. A session filed
   under the same folder name by another path (`app-web` and `app/web`
   share one) is left out.
+- Run it from the main checkout. In a linked worktree it reads only
+  that worktree's sessions, and its report is deleted with the
+  worktree.
 - A run reads the 40 most recent unread sessions. Older ones wait for
   the next run.
 - Until you accept a proposal it writes only inside `.memories/dream/`,

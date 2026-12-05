@@ -5,8 +5,9 @@ Why context-kit is built the way it is. How to use it is in the
 
 ## Where it comes from
 
-Two talks by Anthropic staff, both about how an agent gets better at a
-job it keeps doing.
+Three talks by Anthropic staff. Two are about how an agent gets better
+at a job it keeps doing. The third is Claude Code's creator on how to
+use it day to day.
 
 **"Learning while you sleep, beyond memory to dreaming"**, Lamis Mukta,
 AI Native DevCon London 2026
@@ -29,6 +30,16 @@ procedure as a folder (a `SKILL.md` plus scripts), load only its
 description until the skill is needed, test it like software, and let
 the agent write new ones from what it learned.
 
+**"Mastering Claude Code in 30 minutes"**, Boris Cherny, Code with
+Claude 2025
+([video](https://www.youtube.com/watch?v=6eBSHbLKuN0)).
+Most of what it says about context was already here: keep
+`CLAUDE.md` short, decide who each piece of context is for, share what
+the team needs. Three things weren't. Instructions load from more
+places than `CLAUDE.md`. A permission rule checked into the repo is
+enforced, where a sentence only asks. And people who lean on Claude
+Code run several sessions at once, in git worktrees.
+
 context-kit is those ideas wired into one Claude Code plugin.
 
 ## The idea
@@ -42,7 +53,7 @@ learned is still in your repo, readable by you and by Claude.
 
 | Principle from the talks | How context-kit does it |
 |---|---|
-| Keep always-loaded context small | `/setup` sorts `CLAUDE.md` toward under 200 lines. Every `/dream` proposal states its net change in always-loaded lines, and an addition to an over-long file has to come with a removal. |
+| Keep always-loaded context small | `/setup` counts everything that loads into every session (`CLAUDE.md`, the files it imports, `CLAUDE.local.md`, rules without `paths:`) and sorts it toward under 200 lines. Every `/dream` proposal states its net change in always-loaded lines, and an addition to an over-long file has to come with a removal. |
 | Memory is markdown the agent manages and finds with file tools | `/save` and `/load` on fixed files in `.memories/`, plus the session-start digest. |
 | Versions, provenance, rollback | git. `/dream` prints a commit message that names the report, the proposals applied and how often each pattern occurred. |
 | Several writers at once | git merges, and Claude Code's Edit refuses to write a file that changed underneath it. `/dream` writes only its own ignored folder until you accept something. |
@@ -50,6 +61,8 @@ learned is still in your repo, readable by you and by Claude.
 | Stale or poisoned memory | A check for paths that no longer exist, analysts that see redacted digests only, and nothing lands without your review. |
 | Dreaming out of band, with evidence | `/dream`, steered by `.memories/dream-steering.md`. |
 | Skills as tested folders, written from experience | `/dream` flags a procedure repeated across sessions as a skill candidate and hands it to `skill-creator`. |
+| Enforce with a rule where a sentence isn't enough | A call that keeps getting denied or refused routes to a `permissions` rule in `.claude/settings.json`. An `allow` proposal names one command and says it widens what Claude may do. |
+| Several sessions at once, in worktrees | Every worktree of a repo shares the main checkout's `current_state` and `session_log`. |
 
 ## Every kind of fact gets one home
 
@@ -59,6 +72,7 @@ learned is still in your repo, readable by you and by Claude.
 | Guidance for one part of the tree | `.claude/rules/<name>.md` with `paths:` | When Claude touches a matching file |
 | A repeatable procedure | `.claude/skills/<name>/SKILL.md` | Description always, body on use |
 | Something that must happen every time | Hook in `.claude/settings.json` | Run by Claude Code |
+| A command that may run unasked, or must never run | `permissions` in `.claude/settings.json` | Enforced by Claude Code |
 | In flight, next steps, blockers | `.memories/current_state.md` | Digest at session start, full on `/load` |
 | Decisions and gotchas | `.memories/decisions.md`, `gotchas.md` | Gotchas on `/load`, decisions by topic |
 | Save history | `.memories/session_log.md` | Top 3 on `/load` |
@@ -111,6 +125,44 @@ ECC's `save-session` writes a new dated file every time and
 `resume-session` loads the newest. That's a bookmark. Anything from
 three sessions ago is gone unless you go digging. `/save` updates the
 same few files in place.
+
+### Every worktree shares one current state
+
+`current_state.md` and `session_log.md` are ignored by git, and a git
+worktree is a fresh checkout. I ran the digest from a new worktree of
+this repo. It said "Last /save: never" and showed no in-flight work, in
+a repo saved that same day. A `/save` there would have written a copy
+that goes when the worktree is removed.
+
+So in a linked worktree those two files are the main checkout's, for
+reading and for writing. Claude Code does the same with auto memory.
+Decisions and gotchas are tracked, so they stay on the branch and merge
+like code.
+
+I passed on `.worktreeinclude`. It copies ignored files into a worktree
+when Claude Code creates one, so the brief would be right at the start.
+A save would still be lost with the worktree, and one made with plain
+`git worktree add` gets nothing. I also passed on a state per worktree.
+Sessions running side by side are when you most want one list of what's
+in flight.
+
+The cost is that a save on one branch rewrites a file the other
+branches read. So `/save` keeps the items it finds for other branches
+and names the branch on its own.
+
+### The 200 lines count everything that always loads
+
+`/setup` used to count `CLAUDE.md` and stop. In dekko that file is 47
+lines, and 172 load into every session, because two rules have no
+`paths:`. A `CLAUDE.md` that is one `@AGENTS.md` line counted as 1.
+
+The audit now lists every file that loads at startup: `CLAUDE.md`,
+`CLAUDE.local.md`, what they import, and rules without `paths:`. It
+follows imports four hops and skips code spans and fences, as Claude
+Code does. The 200-line target applies to the total.
+
+Your own `~/.claude/CLAUDE.md` loads too and isn't counted. It belongs
+to every repo on the machine, so one repo's `/setup` shouldn't sort it.
 
 ### Dreaming is a separate pass
 
@@ -190,6 +242,20 @@ Say no to a proposal and it lands under `## Ignore` in
 `.memories/dream-steering.md` with the date and your reason. The file
 is committed, so the whole team stops seeing that proposal.
 
+### A denial can become a permission rule
+
+The dream index counted calls denied in two or more sessions from the
+start, and the table of homes had nowhere to send them. A denial could
+only turn into a sentence in `CLAUDE.md`, and a sentence is a request.
+
+Now it routes to `permissions` in `.claude/settings.json`: `deny` or
+`ask` when stopping the call was right, `allow` when it wasn't. `allow`
+is the risky direction. It widens what Claude does without asking, on
+evidence that came out of a transcript. So an `allow` proposal names
+the one command that was blocked, never a wider pattern, and its Why
+says what it widens. For read-only calls you keep approving by hand,
+`/fewer-permission-prompts` is the tool, and `/setup` points at it.
+
 ### No skill builder of its own
 
 Claude Code already ships `/init`, `/doctor prompt-audit`,
@@ -203,15 +269,18 @@ procedure worth a skill, `skill-creator` builds and tests it.
 everything in one pass: repo, memory folder, file list, last save,
 freshness, commits since, git status, core file contents. Bash 3.2,
 never errors out. Freshness covers up to date, N commits since, saved
-HEAD not in history, and saved HEAD on another branch. `audit` adds
-what `/setup` needs. It finds `CLAUDE.md` at the root or in `.claude/`,
-counts its lines, and checks for the "Where context lives" block. It
+HEAD not in history, and saved HEAD on another branch. In a linked
+worktree it reads `current_state` and `session_log` from the main
+checkout and prints that folder as `STATE`. `audit` adds what `/setup`
+needs. It finds `CLAUDE.md` at the root or in `.claude/`, counts its
+lines, totals everything else that loads into every session, and
+checks for the "Where context lives" block. It
 lists tracked code that names `CLAUDE.md`, because a script that
 parses a section means that section stays put. It names the homes git
 ignores, since moving text from a tracked `CLAUDE.md` into one takes it
 out of the repo. Then come rules with and without `paths:`, the state
 of `.memories/.gitignore`, whether the ask rules exist, and how many
-native memory files there are. Here `audit` takes about 0.1 seconds
+native memory files there are. Here `audit` takes 0.11 to 0.14 seconds
 and `digest --nudge`, the startup hook, about 55 ms.
 
 **SessionStart hook.** Runs `digest` after resume, `/clear` and
@@ -255,7 +324,8 @@ proposals, writes the report, and walks you through it.
 
 ## Size caps
 
-- `CLAUDE.md` under 200 lines
+- Always-loaded instructions under 200 lines in total, `CLAUDE.md`
+  included
 - `current_state` under about 60 lines
 - `session_log` newest 10
 - `gotchas` about 30 bullets, then consolidated
@@ -269,7 +339,8 @@ proposals, writes the report, and walks you through it.
 `.memories/.gitignore` excludes `current_state.md` and
 `session_log.md`. They change on every save and every branch, so
 committing them would conflict on each merge, and they're per person
-anyway. `decisions`, `gotchas`, topic notes and `dream-steering.md` are
+anyway. A linked worktree has no copy of them, so it uses the main
+checkout's. `decisions`, `gotchas`, topic notes and `dream-steering.md` are
 committed and travel with the code. `.memories/dream/` holds its own
 `.gitignore` with `*` in it, so reports and digests never reach a
 commit by accident.
@@ -291,6 +362,12 @@ commit by accident.
   rule.
 - **Small samples.** Six sessions can make a one-off look like a habit.
   The denominators are printed so you can judge.
+- **`/dream` belongs in the main checkout.** Run from a linked
+  worktree, it reads only that worktree's sessions, and its report is
+  deleted with the worktree.
+- **The always-loaded count stops at the repo.** Your own
+  `~/.claude/CLAUDE.md`, your user rules and any managed policy file
+  load too and aren't in the total.
 
 ## Left out on purpose
 
