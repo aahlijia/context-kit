@@ -137,8 +137,8 @@ What happens when you run it:
    and what worked next, interrupts, repeated commands, edited files.
    Subagent sessions are included. Credentials are redacted before
    anything is written.
-2. Read-only subagents read the digests and report patterns. They never
-   see the raw transcripts.
+2. Read-only subagents read the digests and report patterns. They are
+   handed the digests, not the transcripts.
 3. Claude checks each pattern against the repo as it is today, picks
    the right home for the fix, and writes a report to
    `.memories/dream/<date>.md`.
@@ -174,29 +174,38 @@ Rejections land under `## Ignore` on their own. Add lines under
 **Running it unattended.**
 
 ```sh
-claude -p "/context-kit:dream --report-only" --permission-mode acceptEdits
+claude -p "/context-kit:dream --report-only" --allowedTools "Edit(/.memories/dream/**)"
 ```
 
-That writes the report and stops. Review it later with
-`/context-kit:dream review`.
+That writes the report and stops. The one permission it grants is
+writing inside the dream folder, so an unattended run can't edit
+anything else. Review the report later with `/context-kit:dream review`.
 
-**The reminder.** Once ten sessions are newer than the last dream, the
-session-start digest adds one line saying so.
+**The reminder.** In a repo that already has memory, the session-start
+digest adds one line once ten sessions are newer than the last dream.
 
 ### What `/dream` reads and writes
 
-- It reads `~/.claude/projects/<this repo>/`, plus the folders of
-  sessions started in a subfolder or worktree of the repo.
+- It reads `~/.claude/projects/<this repo>/`, plus sessions started in
+  a subfolder of the repo or in a worktree kept inside it. A separate
+  repo cloned inside this one counts as a subfolder. A session filed
+  under the same folder name by another path (`app-web` and `app/web`
+  share one) is left out.
+- A run reads the 40 most recent unread sessions. Older ones wait for
+  the next run.
 - Until you accept a proposal it writes only inside `.memories/dream/`,
   which ignores itself in git.
 - It never commits. It prints a commit message you can use.
 - Redaction is pattern matching (AWS and GitHub tokens, `sk-` keys,
   bearer tokens, JWTs, private key blocks, `NAME=value` secrets,
-  passwords in URLs and flags). It will miss a secret with no
+  passwords in URLs, and password flags such as `--password`,
+  `curl -u` and `docker login -p`). It will miss a secret with no
   recognizable shape, so treat `.memories/dream/` as private and read a
   proposal before you accept it.
-- A session is read up to its first `/dream` run and no further, so a
-  dream never studies itself.
+- A `/dream` turn is left out, from the command to your next prompt, so
+  a dream doesn't study its own work. What you do afterwards in the
+  same session is read as usual.
+- A transcript it can't read is skipped and counted in the index.
 - The transcript format belongs to Claude Code and can change. The
   script prints a warning when what it reads stops looking like a
   transcript.

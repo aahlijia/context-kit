@@ -46,7 +46,7 @@ learned is still in your repo, readable by you and by Claude.
 | Memory is markdown the agent manages and finds with file tools | `/save` and `/load` on fixed files in `.memories/`, plus the session-start digest. |
 | Versions, provenance, rollback | git. `/dream` prints a commit message that names the report, the proposals applied and how often each pattern occurred. |
 | Several writers at once | git merges, and Claude Code's Edit refuses to write a file that changed underneath it. `/dream` writes only its own ignored folder until you accept something. |
-| Read-only and read-write memory | Three tiers: curated (`CLAUDE.md` and rules, where Claude asks before editing), project memory (committed), personal and scratch (ignored by git). |
+| Read-only and read-write memory | Three tiers: curated (`CLAUDE.md` and rules, where Claude asks before editing once you accept the guard `/setup` offers), project memory (committed), personal and scratch (ignored by git). |
 | Stale or poisoned memory | A check for paths that no longer exist, analysts that see redacted digests only, and nothing lands without your review. |
 | Dreaming out of band, with evidence | `/dream`, steered by `.memories/dream-steering.md`. |
 | Skills as tested folders, written from experience | `/dream` flags a procedure repeated across sessions as a skill candidate and hands it to `skill-creator`. |
@@ -134,7 +134,7 @@ So the extraction is a script (`scripts/dream_digest.py`, standard
 library only). It can be tested, its counts are exact, and it redacts
 before it writes anything. Each session becomes a digest of at most
 6 KB, where the transcript is often megabytes of bookkeeping. The
-model never sees the raw file.
+model is handed the digests, never the raw file.
 
 Two details came from running it on my own transcripts. Two thirds of
 the tool failures sat in subagent transcripts, so those are folded into
@@ -163,12 +163,25 @@ sessions or one explicit correction from you to become a proposal.
 Everything else is listed under "Below threshold" so you can see what
 was left out. Zero proposals is a valid result.
 
-### A session is read up to its first `/dream`
+### A `/dream` turn is left out, the rest of the session is read
 
 The plan was to skip the session you run `/dream` in. That session
 often holds the freshest evidence though, and once the run is marked,
-it would never be read again. So it's read up to the `/dream` command
-and no further. A dream never studies itself.
+it would never be read again. My second try cut a session at its first
+`/dream`, and review showed the cost: everything typed after a dream,
+in that session or a resumed copy of it, was invisible for good.
+
+So only the turn is cut, from the `/dream` command to your next prompt.
+A dream doesn't study its own analysis, and the work after it counts.
+The one thing that slips through is your reply during a review ("apply
+1, reject 3"), which shows up as an ordinary prompt.
+
+### The session limit defers, it doesn't drop
+
+A run reads the 40 most recent unread sessions, to keep a first dream
+in a busy repo from spawning a dozen analysts. The older ones go into
+`.memories/dream/backlog` with the point each should be read from, and
+the next run takes them. Nothing is lost by hitting the limit.
 
 ### Rejections are remembered, in git
 
@@ -223,7 +236,7 @@ subfolder or worktree), keeps what is newer than the last dream, writes
 one digest per session and prints an index: counts, calls that failed
 or were denied in two or more sessions, stale paths, the steering file,
 any report still pending, and the digests grouped into batches of 20.
-`mark` records the run. Every transcript field the script depends on is
+`mark` records the run. Every record field the script depends on is
 named once, at the top of the file.
 
 **`agents/dream-analyst.md`.** Reads one batch of digests and returns
@@ -262,6 +275,9 @@ commit by accident.
 - **Redaction is pattern matching.** It catches the common token
   shapes. A secret with no recognizable shape gets through, which is
   one more reason the dream folder stays out of git.
+- **"Analysts only see digests" is an instruction.** The analyst has
+  the Read tool and is told which files to read. Nothing mechanical
+  stops it from reading another path.
 - **`/setup` can't be fully automated in tests.** Claude Code refuses
   writes under `.claude/` in headless mode, so the automated checks
   stop at the proposal for rules, skills, hooks and the permission
