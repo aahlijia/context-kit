@@ -102,7 +102,12 @@ into every session. A file pulled in with an `@path` import loads every
 time. So does `CLAUDE.local.md`, and so does any rule without `paths:`.
 One of my repos had a 47-line `CLAUDE.md` and 172 lines loading at
 startup, most of them in two rules. `/setup` shows that total and sorts
-those files too.
+those files too. After one run, 110 of those lines load only when the
+work touches the folders they're about.
+
+It prints the size of your own `~/.claude/CLAUDE.md` beside the total.
+That file loads in every repo, so text moved there still loads, and
+`/setup` won't count it as saved.
 
 Run it in an interactive session. Claude Code asks you before each
 write under `.claude/`, and that prompt can't be answered in headless

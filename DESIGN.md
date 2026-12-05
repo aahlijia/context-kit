@@ -161,8 +161,15 @@ The audit now lists every file that loads at startup: `CLAUDE.md`,
 follows imports four hops and skips code spans and fences, as Claude
 Code does. The 200-line target applies to the total.
 
-Your own `~/.claude/CLAUDE.md` loads too and isn't counted. It belongs
-to every repo on the machine, so one repo's `/setup` shouldn't sort it.
+Your own `~/.claude/CLAUDE.md` loads too and isn't in the total. It
+belongs to every repo on the machine, so one repo's `/setup` shouldn't
+sort it. The audit prints its size on a line of its own, and the first
+run on dekko is why. `/setup` gave one rule `paths:` and moved 15 lines
+of shell notes into my own file. The report said 172 lines had become
+47. Only 110 of those were cut. The other 15 still load in every dekko
+session, and now in every other repo too. So a proposal that moves text
+into that file shows its size before and after, and leaves those lines
+out of the saving.
 
 ### Dreaming is a separate pass
 
@@ -273,8 +280,9 @@ HEAD not in history, and saved HEAD on another branch. In a linked
 worktree it reads `current_state` and `session_log` from the main
 checkout and prints that folder as `STATE`. `audit` adds what `/setup`
 needs. It finds `CLAUDE.md` at the root or in `.claude/`, counts its
-lines, totals everything else that loads into every session, and
-checks for the "Where context lives" block. It
+lines, totals everything else that loads into every session, prints
+the size of your own `~/.claude/CLAUDE.md`, and checks for the "Where
+context lives" block. It
 lists tracked code that names `CLAUDE.md`, because a script that
 parses a section means that section stays put. It names the homes git
 ignores, since moving text from a tracked `CLAUDE.md` into one takes it
@@ -367,7 +375,8 @@ commit by accident.
   deleted with the worktree.
 - **The always-loaded count stops at the repo.** Your own
   `~/.claude/CLAUDE.md`, your user rules and any managed policy file
-  load too and aren't in the total.
+  load too and aren't in the total. The audit prints the size of the
+  first and doesn't look at the other two.
 
 ## Left out on purpose
 
