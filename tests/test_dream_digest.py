@@ -1296,3 +1296,13 @@ def test_stale_refs_flag_a_path_too_long_to_exist(env: Env) -> None:
     refs = dream_digest.stale_refs(env.repo)
 
     assert refs == [f"CLAUDE.md:1 `{long}/x.py`", f"CLAUDE.md:1 `{long}/`"]
+
+
+def test_collect_says_how_many_stale_refs_were_cut(env: Env) -> None:
+    one_session().write(env.sessions)
+    lines = "".join(f"`src/gone{n}.py`\n" for n in range(10))
+    (env.repo / "CLAUDE.md").write_text(lines)
+
+    index = env.collect()
+
+    assert "- CLAUDE.md:8 `src/gone7.py`\n(2 more not shown)\n" in index

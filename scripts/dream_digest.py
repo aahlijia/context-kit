@@ -116,6 +116,7 @@ REPEAT_MIN = 3
 BATCH_FILES = 20
 BATCH_BYTES = 80_000
 STEERING_CHARS = 4000
+STALE_SHOWN = 8
 
 CD_PREFIX = re.compile(r"^cd\s+(?:\"[^\"]*\"|'[^']*'|\S+)\s*&&\s*")
 REF = re.compile(r"`([^`\s]+)`")
@@ -1205,6 +1206,15 @@ def titled(title: str, items: list[str]) -> list[str]:
     return [title, *items] if items else []
 
 
+def first(items: list[str], limit: int) -> list[str]:
+    """The first items as a list, then a note counting the rest."""
+    lines = [f"- {item}" for item in items[:limit]]
+    if len(items) > limit:
+        lines.append(f"({len(items) - limit} more not shown)")
+
+    return lines
+
+
 def relative(path: Path, repo: Path) -> str:
     """A path relative to the repo when it is inside it."""
     try:
@@ -1281,7 +1291,7 @@ def collect(repo: Path, args: argparse.Namespace) -> int:
         *titled("DENIED IN 2+ SESSIONS:", shared(sessions, "denied", root)),
         *titled(
             "STALE REFS (backticked paths that no longer exist):",
-            [f"- {ref}" for ref in stale_refs(repo)[:8]],
+            first(stale_refs(repo), STALE_SHOWN),
         ),
         *steering(repo),
         *pending_report(dream, repo),
