@@ -40,6 +40,10 @@ step is done, report "Nothing to change" and stop.
    generated files and tests that only use it as a fixture). A section
    that code parses stays where it is; list it with the file that reads
    it, so the user can decide instead of finding a broken script later.
+   Then read each rule the audit marks `paths: no`: it loads in every
+   session, like `CLAUDE.md`. Propose `paths:` globs if it covers one
+   part of the tree, or a skill if it is a procedure. If it applies
+   everywhere, leave it and say why in one line.
 3. **Homes block.** If `MEMORY GITIGNORE: ignored`, skip this step and
    say why in one line: git ignores `.memories/` here, so the block
    would point everyone else at files they don't have. Otherwise, if
