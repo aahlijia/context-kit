@@ -43,7 +43,10 @@ step is done, report "Nothing to change" and stop.
    Then read each rule the audit marks `paths: no`: it loads in every
    session, like `CLAUDE.md`. Propose `paths:` globs if it covers one
    part of the tree, or a skill if it is a procedure. If it applies
-   everywhere, leave it and say why in one line.
+   everywhere, leave it and say why in one line. A rule with `paths:`
+   loads when Claude reads, writes or edits a matching file, not when
+   a command only runs in that folder. Pick globs that match the files
+   the work opens first, and name one in the proposal.
    `ALWAYS LOADED` is every file that loads into every session, with
    the total: `CLAUDE.md`, `CLAUDE.local.md`, each file they pull in
    with an `@path` import, and each rule without `paths:`. Hold that
