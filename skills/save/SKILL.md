@@ -2,7 +2,7 @@
 name: save
 description: Update this project's memories in .memories/ in place with what this session learned (current state, decisions, gotchas), so /load can restore long-term project context.
 argument-hint: "[note about this session]"
-allowed-tools: Bash(${CLAUDE_PLUGIN_ROOT}/scripts/memory-context.sh *)
+allowed-tools: Bash("${CLAUDE_PLUGIN_ROOT}/scripts/memory-context.sh" *)
 ---
 
 # Save
@@ -17,7 +17,7 @@ Note from the user: $ARGUMENTS
 ## Context (already gathered)
 
 ```!
-${CLAUDE_PLUGIN_ROOT}/scripts/memory-context.sh save
+"${CLAUDE_PLUGIN_ROOT}/scripts/memory-context.sh" save
 ```
 
 That's the repo, memory folder and files, last saved HEAD, commits,

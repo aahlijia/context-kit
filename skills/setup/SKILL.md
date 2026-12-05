@@ -3,7 +3,7 @@ name: setup
 description: Set this repository up for context-kit. Audits where its context lives today, then moves each kind of fact to its one home (lean CLAUDE.md, path-scoped rules, skills, hooks, .memories/). Run once per repo; safe to rerun.
 argument-hint: "[note, e.g. what to leave alone]"
 disable-model-invocation: true
-allowed-tools: Bash(${CLAUDE_PLUGIN_ROOT}/scripts/memory-context.sh *)
+allowed-tools: Bash("${CLAUDE_PLUGIN_ROOT}/scripts/memory-context.sh" *)
 ---
 
 # Setup
@@ -17,13 +17,13 @@ Note from the user: $ARGUMENTS
 ## Audit (already gathered)
 
 ```!
-${CLAUDE_PLUGIN_ROOT}/scripts/memory-context.sh audit
+"${CLAUDE_PLUGIN_ROOT}/scripts/memory-context.sh" audit
 ```
 
 ## Homes
 
 ```!
-${CLAUDE_PLUGIN_ROOT}/scripts/memory-context.sh homes
+"${CLAUDE_PLUGIN_ROOT}/scripts/memory-context.sh" homes
 ```
 
 ## Process

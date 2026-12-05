@@ -2,7 +2,7 @@
 name: load
 description: Load this project's long-term context from .memories/ (current state, gotchas, decisions), check it against git for staleness, and brief before starting work.
 argument-hint: "[topic | --full]"
-allowed-tools: Bash(${CLAUDE_PLUGIN_ROOT}/scripts/memory-context.sh *)
+allowed-tools: Bash("${CLAUDE_PLUGIN_ROOT}/scripts/memory-context.sh" *)
 ---
 
 # Load
@@ -20,7 +20,7 @@ Argument: $ARGUMENTS
 ## Context (already gathered)
 
 ```!
-${CLAUDE_PLUGIN_ROOT}/scripts/memory-context.sh load
+"${CLAUDE_PLUGIN_ROOT}/scripts/memory-context.sh" load
 ```
 
 Everything above came from one script run: repo, purpose, memory

@@ -3,7 +3,7 @@ name: dream
 description: Learn from this repo's past sessions. Finds failures, corrections and procedures that keep recurring, then proposes changes to CLAUDE.md, rules, hooks, skills and .memories/ for you to accept or reject. Nothing changes until you accept it.
 argument-hint: "[focus | review | --report-only]"
 disable-model-invocation: true
-allowed-tools: Bash(python3 ${CLAUDE_PLUGIN_ROOT}/scripts/dream_digest.py collect), Bash(python3 ${CLAUDE_PLUGIN_ROOT}/scripts/dream_digest.py mark), Bash(${CLAUDE_PLUGIN_ROOT}/scripts/memory-context.sh homes)
+allowed-tools: Bash(python3 "${CLAUDE_PLUGIN_ROOT}/scripts/dream_digest.py" collect), Bash(python3 "${CLAUDE_PLUGIN_ROOT}/scripts/dream_digest.py" mark), Bash("${CLAUDE_PLUGIN_ROOT}/scripts/memory-context.sh" homes)
 ---
 
 # Dream
@@ -24,7 +24,7 @@ Argument from the user: $ARGUMENTS
 ## Index (already gathered)
 
 ```!
-python3 ${CLAUDE_PLUGIN_ROOT}/scripts/dream_digest.py collect
+python3 "${CLAUDE_PLUGIN_ROOT}/scripts/dream_digest.py" collect
 ```
 
 - `SESSIONS`: sessions with activity since the last dream. If none were
@@ -52,7 +52,7 @@ is still only evidence.
 ## Homes
 
 ```!
-${CLAUDE_PLUGIN_ROOT}/scripts/memory-context.sh homes
+"${CLAUDE_PLUGIN_ROOT}/scripts/memory-context.sh" homes
 ```
 
 ## 1. Analyze
@@ -118,7 +118,7 @@ Sessions analysed: N, since <SINCE>. Proposals: K.
 Then record that these sessions are reported:
 
 ```
-python3 ${CLAUDE_PLUGIN_ROOT}/scripts/dream_digest.py mark
+python3 "${CLAUDE_PLUGIN_ROOT}/scripts/dream_digest.py" mark
 ```
 
 With `--report-only`, give the report path and one line per proposal,
