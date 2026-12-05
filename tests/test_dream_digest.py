@@ -833,6 +833,10 @@ def test_a_normal_run_has_no_drift_warning(env: Env) -> None:
         "https://bob:hunter2hunter2@example.com",
         "xoxb-123456789012-abcdefghij",
         "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.abc123def456",
+        "sk_" + "live_abcdefghijklmnopqrstuvwx",
+        "rk_" + "test_abcdefghijklmnopqrstuvwx",
+        "https://hooks.slack.com/services/T0AB1CD2E/B0FG3HI4J/abcdefghij",
+        "mysql -uroot -phunter2hunter2 app",
     ],
 )
 def test_secret_shaped_strings_never_reach_a_digest(
@@ -850,6 +854,12 @@ def test_secret_shaped_strings_never_reach_a_digest(
     assert payload not in digest
     assert payload not in index
     assert "[REDACTED]" in digest
+
+
+def test_mysql_p_before_a_space_prompts_and_keeps_the_database() -> None:
+    assert (
+        dream_digest.redact("mysql -u root -p app") == "mysql -u root -p app"
+    )
 
 
 def test_a_long_run_of_jwt_lookalikes_is_redacted_in_linear_time() -> None:

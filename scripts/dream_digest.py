@@ -144,6 +144,8 @@ REDACTIONS = [
     (re.compile(r"\b(?:gh[pousr]_|github_pat_)\w{20,}"), REDACTED),
     (re.compile(r"\bsk-[\w-]{20,}"), REDACTED),
     (re.compile(r"\bxox[abprs]-[\w-]{10,}"), REDACTED),
+    (re.compile(r"\b(?:sk|rk)_(?:live|test)_[0-9A-Za-z]{10,}"), REDACTED),
+    (re.compile(r"(hooks\.slack\.com/services/)[\w/]+"), rf"\1{REDACTED}"),
     # Not \b: it matched before every eyJ in "eyJ-eyJ-...", and each
     # start scanned the whole run for the dot. A JWT glued to a dash
     # is missed.
@@ -178,6 +180,11 @@ REDACTIONS = [
     (re.compile(r"(\bsshpass\s+-p\s*)\S+"), rf"\1{REDACTED}"),
     (
         re.compile(r"(\blogin\b[^\n|;&]{0,200}?\s-p[\s=]+)\S+"),
+        rf"\1{REDACTED}",
+    ),
+    # mysql takes the password glued to -p; "-p app" prompts instead.
+    (
+        re.compile(r"(\bmysql\w*\b[^\n|;&]{0,200}?\s-p)(?=[^\s-])\S+"),
         rf"\1{REDACTED}",
     ),
     (
