@@ -639,6 +639,20 @@ def test_since_that_is_not_a_time_is_refused(env: Env) -> None:
         env.collect("--since", "yesterday")
 
 
+def test_two_sessions_with_one_short_id_keep_both_digests(env: Env) -> None:
+    for sid in ("aaaaaaaa-0001", "aaaaaaaa-0002"):
+        session = Transcript(sid)
+        session.prompt(f"prompt from {sid}")
+        session.write(env.sessions)
+
+    env.collect()
+
+    texts = [path.read_text() for path in env.out.glob("*.md")]
+    for sid in ("aaaaaaaa-0001", "aaaaaaaa-0002"):
+        assert sum(f"prompt from {sid}" in text for text in texts) == 1
+    assert sum("SESSION: aaaaaaaa-000" in text for text in texts) == 1
+
+
 def test_a_memories_file_in_place_of_the_folder_is_an_error(env: Env) -> None:
     (env.repo / ".memories").write_text("")
     one_session().write(env.sessions)

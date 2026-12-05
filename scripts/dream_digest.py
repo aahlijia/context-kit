@@ -1014,9 +1014,24 @@ def cap(text: str) -> str:
     return kept[: kept.rfind("\n") + 1] + "(cut to fit)\n"
 
 
-def digest(session: Session, repo: str) -> str:
-    """The whole digest of one session."""
-    title = f"SESSION: {session.sid[:8]} | {session.date}"
+def short_ids(sessions: list[Session]) -> list[str]:
+    """Eight characters of each session id, the whole id when taken."""
+    taken: set[str] = set()
+    names = []
+    for session in sessions:
+        name = session.sid[:8]
+        if name in taken:
+            name = session.sid
+
+        taken.add(name)
+        names.append(name)
+
+    return names
+
+
+def digest(session: Session, repo: str, name: str) -> str:
+    """The whole digest of one session, titled with its short id."""
+    title = f"SESSION: {name} | {session.date}"
     if session.branch:
         title += f" | branch {clean(session.branch, 60)}"
 
@@ -1318,10 +1333,10 @@ def collect(repo: Path, args: argparse.Namespace) -> int:
     loaded, unreadable = load_all(files, since, waiting, stats)
     sessions = [session for session in loaded if session.active]
     root, digests = str(repo), []
-    for session in sessions:
-        digests.append(out / f"{session.sid[:8]}.md")
+    for session, name in zip(sessions, short_ids(sessions)):
+        digests.append(out / f"{name}.md")
         digests[-1].write_text(
-            digest(session, root), encoding="utf-8", errors="replace"
+            digest(session, root, name), encoding="utf-8", errors="replace"
         )
 
     (out / STAMP).write_text(started + "\n", encoding="utf-8")
