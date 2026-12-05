@@ -9,7 +9,8 @@ Usage:
 collect reads the transcripts of the sessions that ran in a repo,
 writes one redacted digest per session and prints an index of them.
 mark records that those sessions have been reported, so the next
-collect starts after them.
+collect starts after them. Sessions over --max-sessions are kept in a
+backlog and read by the next run.
 
 Standard library only. Runs on Python 3.9 (stock macOS python3).
 """
@@ -94,6 +95,7 @@ TARGET_KEYS = (
 DREAM = re.compile(r"(^|[:/])dream$")
 ANALYST = "dream-analyst"
 STAMP = "collect_started"
+BACKLOG = "backlog"
 FOREVER = "9999"
 LABELS = {"failed": "FAIL", "denied": "DENIED", "rejected": "REJECTED"}
 
@@ -111,7 +113,7 @@ CONVERSATION = re.compile(r'"type":\s?"(?:user|assistant|system)"')
 REPEAT_MIN = 3
 BATCH_FILES = 20
 BATCH_BYTES = 80_000
-STEERING_CHARS = 1200
+STEERING_CHARS = 4000
 
 CD_PREFIX = re.compile(r"^cd\s+(?:\"[^\"]*\"|'[^']*'|\S+)\s*&&\s*")
 REF = re.compile(r"`([^`\s]+)`")
@@ -121,13 +123,16 @@ PENDING = re.compile(r"^### .*\[pending\]\s*$", re.M)
 
 # Bounded repeats ({0,40}) keep these linear on long runs of word
 # characters, such as a base64 blob in a command.
-SECRET_NAME = r"(?:key|token|secret|passw(?:or)?d|pwd|credential)(?![A-Za-z])"
+SECRET_NAME = (
+    r"(?:key|token|secret|passw(?:or)?d|pwd|credentials?"
+    r"|(?<![A-Za-z])(?:pass|auth))(?![A-Za-z])"
+)
 REDACTED = "[REDACTED]"
 REDACTIONS = [
     (
         re.compile(
-            r"-----BEGIN [A-Z ]*PRIVATE KEY-----.*?"
-            r"(?:-----END [A-Z ]*PRIVATE KEY-----|\Z)",
+            r"-----BEGIN [A-Z ]*PRIVATE KEY(?: BLOCK)?-----.*?"
+            r"(?:-----END [A-Z ]*PRIVATE KEY(?: BLOCK)?-----|\Z)",
             re.S,
         ),
         REDACTED,
@@ -141,13 +146,32 @@ REDACTIONS = [
         re.compile(r"\b(bearer|basic)\s+[\w.~+/=-]{16,}", re.I),
         rf"\1 {REDACTED}",
     ),
-    (re.compile(r"(://[^/\s:@]+):[^/\s@]+@"), rf"\1:{REDACTED}@"),
+    # user:password@ in a URL. The user may be empty and the password
+    # may hold a slash, but host:port/path is left alone.
     (
         re.compile(
-            rf"({SECRET_NAME}[\w.-]{{0,40}}[\"']?\s*[:=]\s*)"
-            r"(\"[^\"]*\"|'[^']*'|[^\s\"',;)]+)",
+            r"(://[^/\s:@]*):(?!\d{1,5}(?:[/?#\s]|$))\S{1,200}@",
+        ),
+        rf"\1:{REDACTED}@",
+    ),
+    # name=value and name: value, quoted or not, also when the quotes
+    # are escaped inside a shell string.
+    (
+        re.compile(
+            rf"({SECRET_NAME}[\w.-]{{0,40}}\\?[\"']?\s*[:=]\s*)"
+            r"(\\?\"(?:[^\"\\]|\\.){0,400}\"|"
+            r"\\?'(?:[^'\\]|\\.){0,400}'|\S+)",
             re.I,
         ),
+        rf"\1{REDACTED}",
+    ),
+    (
+        re.compile(r"((?:^|\s)(?:-u|--user)[\s=]+[^\s:]+):\S+"),
+        rf"\1:{REDACTED}",
+    ),
+    (re.compile(r"(\bsshpass\s+-p\s*)\S+"), rf"\1{REDACTED}"),
+    (
+        re.compile(r"(\blogin\b[^\n|;&]{0,200}?\s-p[\s=]+)\S+"),
         rf"\1{REDACTED}",
     ),
     (
@@ -163,7 +187,12 @@ REDACTIONS = [
 
 
 def redact(text: str) -> str:
-    """Replace anything shaped like a credential with a marker."""
+    """Replace anything shaped like a credential with a marker.
+
+    A transcript can hold half an emoji. That is replaced as well, so
+    the result can always be encoded.
+    """
+    text = text.encode("utf-8", "replace").decode("utf-8")
     for pattern, replacement in REDACTIONS:
         text = pattern.sub(replacement, text)
 
@@ -473,7 +502,8 @@ class Stream:
 
     def _prompt(self, record: dict, text: str) -> None:
         source = record.get(PROMPT_SOURCE)
-        flags = [SOURCE_FLAGS[source]] if source in SOURCE_FLAGS else []
+        flag = SOURCE_FLAGS.get(source) if isinstance(source, str) else None
+        flags = [flag] if flag else []
         if self.signal:
             flags.append(f"after-{self.signal}")
 
@@ -531,20 +561,58 @@ def read_records(path: Path, stats: Stats) -> list[dict]:
     return records
 
 
-def in_scope(
+def opens_turn(record: dict) -> bool:
+    """Whether a record is the user starting something new."""
+    if record[TYPE] != "user" or blocks(record, "tool_result"):
+        return False
+
+    text = text_of(record[MESSAGE].get(CONTENT)).strip()
+    if text.startswith(INTERRUPT_PREFIX) or record.get(IS_META):
+        return False
+
+    return text.startswith(COMMAND_PREFIX) or is_human(record, text)
+
+
+def outside_dreams(
     records: list[dict],
-    since: str,
-    until: str,
-    seen: set[str],
-) -> list[dict]:
-    """Drop records outside the time window or already read elsewhere.
+) -> tuple[list[dict], list[tuple[str, str]]]:
+    """Split a session's /dream turns off from the rest of it.
+
+    A turn runs from the /dream command to the user's next prompt. A
+    dream never studies its own work, and what the user does next in
+    the same session is still read.
+
+    Returns:
+        The records outside any turn, and when each turn ran.
+    """
+    kept: list[dict] = []
+    spans: list[tuple[str, str]] = []
+    start = ""
+    for record in records:
+        if is_dream(record):
+            start = start or record[TIMESTAMP]
+        elif start and opens_turn(record):
+            spans.append((start, record[TIMESTAMP]))
+            start = ""
+
+        if not start:
+            kept.append(record)
+
+    if start:
+        spans.append((start, FOREVER))
+
+    return kept, spans
+
+
+def in_scope(records: list[dict], since: str, seen: set[str]) -> list[dict]:
+    """Drop records at or before since, or already read elsewhere.
 
     A resumed session replays the records of the one it continues, so
     the same uuid can sit in two files.
     """
     kept = []
     for record in records:
-        fresh = since < record[TIMESTAMP] < until
+        fresh = since < record[TIMESTAMP]
         if fresh and record[UUID] not in seen:
             seen.add(record[UUID])
             kept.append(record)
@@ -555,7 +623,8 @@ def in_scope(
 def agent_type(transcript: Path) -> str:
     """The subagent type recorded beside a subagent transcript."""
     try:
-        meta = json.loads(transcript.with_suffix(".meta.json").read_text())
+        beside = transcript.with_suffix(".meta.json")
+        meta = json.loads(beside.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return "agent"
 
@@ -579,24 +648,24 @@ def load_session(
     seen: set[str],
     stats: Stats,
 ) -> Session:
-    """Read one session and its subagents, up to its first /dream run.
+    """Read one session and its subagents, without its /dream turns.
 
-    The cut is found before the time window is applied: once a session
-    has run /dream, nothing after that point is ever evidence.
+    The turns are found before the time window is applied, so one that
+    began before since still hides the rest of itself.
     """
-    records = read_records(path, stats)
-    cut = next((n for n, r in enumerate(records) if is_dream(r)), None)
-    until = FOREVER if cut is None else records[cut][TIMESTAMP]
+    records, spans = outside_dreams(read_records(path, stats))
     session = Session(path.stem)
     main = Stream(session)
-    for record in in_scope(records[:cut], since, until, seen):
+    for record in in_scope(records, since, seen):
         session.note(record)
         main.feed(record)
 
     for agent, sub in subagent_files(path):
         stream = Stream(session, agent)
-        for record in in_scope(read_records(sub, stats), since, until, seen):
-            stream.feed(record)
+        for record in in_scope(read_records(sub, stats), since, seen):
+            when = record[TIMESTAMP]
+            if not any(start <= when < end for start, end in spans):
+                stream.feed(record)
 
     return session
 
@@ -633,34 +702,44 @@ def repo_root(start: str | None) -> Path:
     return Path(top).resolve() if top else folder
 
 
-def started_under(path: Path, repo: str) -> bool:
-    """Whether a transcript's session began inside the repo.
+def first_cwd(path: Path) -> str:
+    """The folder a session began in, or nothing when its first lines
+    do not say."""
+    try:
+        with path.open(encoding="utf-8", errors="replace") as handle:
+            for _, line in zip(range(50), handle):
+                try:
+                    cwd = json.loads(line).get(CWD)
+                except (ValueError, AttributeError):
+                    continue
 
-    Two paths can share a slug prefix (repo/web and repo-web), so the
-    folder name alone does not say which one a session belongs to.
-    """
-    with path.open(encoding="utf-8", errors="replace") as handle:
-        for _, line in zip(range(50), handle):
-            try:
-                cwd = json.loads(line).get(CWD)
-            except (ValueError, AttributeError):
-                continue
+                if isinstance(cwd, str):
+                    return cwd
+    except OSError:
+        pass
 
-            if isinstance(cwd, str):
-                return cwd == repo or cwd.startswith(f"{repo}/")
+    return ""
 
-    return False
+
+def inside(cwd: str, repo: str) -> bool:
+    """Whether a folder is the repo or lies under it."""
+    return cwd == repo or cwd.startswith(f"{repo}/")
 
 
 def transcript_files(repo: Path, extra: list[str]) -> list[Path]:
     """Every transcript that belongs to the repo, oldest first."""
     config = os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude"
     projects = Path(config) / "projects"
-    slug = project_slug(str(repo))
-    files = set((projects / slug).glob("*.jsonl"))
+    root = str(repo)
+    slug = project_slug(root)
+    # Two paths can share a folder name (app/web, app-web and app.web),
+    # so the name never says whose session it is. One in the repo's own
+    # folder is dropped only when it names another path.
+    own = (projects / slug).glob("*.jsonl")
+    files = {f for f in own if inside(first_cwd(f) or root, root)}
     for folder in projects.glob(f"{slug}-*"):
         nested = folder.glob("*.jsonl")
-        files.update(f for f in nested if started_under(f, str(repo)))
+        files.update(f for f in nested if inside(first_cwd(f), root))
 
     for folder in extra:
         files.update(Path(folder).glob("*.jsonl"))
@@ -676,17 +755,62 @@ def since_epoch(since: str) -> float:
         return 0.0
 
 
+def read_backlog(dream: Path) -> dict[str, str]:
+    """Sessions an earlier run had no room for.
+
+    Returns:
+        Each session's file name without its suffix, with the since
+        value of the run that left it.
+    """
+    path = dream / BACKLOG
+    if not path.is_file():
+        return {}
+
+    waiting = {}
+    for line in path.read_text(encoding="utf-8").splitlines():
+        since, _, name = line.partition("\t")
+        if name:
+            waiting[name] = since
+
+    return waiting
+
+
 def select(
     files: list[Path],
     since: str,
     limit: int,
-) -> tuple[list[Path], int]:
-    """The newest transcripts changed after since, and how many older
-    ones the limit left out."""
+    waiting: dict[str, str],
+) -> tuple[list[Path], list[Path]]:
+    """The newest transcripts that still need reading, and the older
+    ones the limit leaves for the next run."""
     floor = since_epoch(since)
-    fresh = [f for f in files if f.stat().st_mtime > floor]
+    fresh = [
+        f for f in files if f.stem in waiting or f.stat().st_mtime > floor
+    ]
+    spare = max(0, len(fresh) - limit)
 
-    return fresh[-limit:], max(0, len(fresh) - limit)
+    return fresh[spare:], fresh[:spare]
+
+
+def load_all(
+    files: list[Path],
+    since: str,
+    waiting: dict[str, str],
+    stats: Stats,
+) -> tuple[list[Session], int]:
+    """Read every session that can be read, and count the rest."""
+    seen: set[str] = set()
+    loaded, unreadable = [], 0
+    for path in files:
+        start = waiting.get(path.stem, since)
+        try:
+            loaded.append(load_session(path, start, seen, stats))
+        except Exception:
+            # The format is not ours: one transcript this script cannot
+            # read must not cost the user every other session.
+            unreadable += 1
+
+    return loaded, unreadable
 
 
 # --- Writing a digest -------------------------------------------------
@@ -966,7 +1090,8 @@ def stale_refs(repo: Path) -> list[str]:
     tracked = [f"/{name}" for name in git(repo, "ls-files").splitlines()]
     stale = []
     for source in context_files(repo):
-        lines = source.read_text(errors="replace").splitlines()
+        text = source.read_text(encoding="utf-8", errors="replace")
+        lines = text.splitlines()
         for number, line in enumerate(lines, 1):
             for token in REF.findall(line):
                 path = repo_path(token)
@@ -983,7 +1108,11 @@ def steering(repo: Path) -> list[str]:
     if not path.is_file():
         return []
 
-    text = path.read_text(errors="replace").strip()[:STEERING_CHARS]
+    # Redacted before the cut, so half a secret is never left over.
+    text = redact(path.read_text(encoding="utf-8", errors="replace").strip())
+    if len(text) > STEERING_CHARS:
+        whole = text[:STEERING_CHARS].rsplit("\n", 1)[0]
+        text = f"{whole}\n(cut: read .memories/dream-steering.md for the rest)"
 
     return ["STEERING (.memories/dream-steering.md):", text]
 
@@ -992,7 +1121,8 @@ def pending_report(dream: Path, repo: Path) -> list[str]:
     """The newest report that still has proposals waiting for review."""
     reports = sorted(dream.glob("*.md"), key=lambda f: f.stat().st_mtime)
     for report in reversed(reports):
-        waiting = len(PENDING.findall(report.read_text(errors="replace")))
+        text = report.read_text(encoding="utf-8", errors="replace")
+        waiting = len(PENDING.findall(text))
         if waiting:
             where = report.relative_to(repo)
             return [f"PENDING REPORT: {where} ({waiting} pending)"]
@@ -1061,7 +1191,7 @@ def work_folder(dream: Path) -> Path:
     work.mkdir(parents=True, exist_ok=True)
     ignore = dream / ".gitignore"
     if not ignore.exists():
-        ignore.write_text("*\n")
+        ignore.write_text("*\n", encoding="utf-8")
 
     for old in work.glob("*.md"):
         old.unlink()
@@ -1081,25 +1211,33 @@ def collect(repo: Path, args: argparse.Namespace) -> int:
 
     last_run = dream / "last_run"
     since = args.since or (
-        last_run.read_text().strip() if last_run.is_file() else ""
+        last_run.read_text(encoding="utf-8").strip()
+        if last_run.is_file()
+        else ""
     )
+    waiting = read_backlog(dream)
     found = transcript_files(repo, args.transcripts_dir)
-    files, left_out = select(found, since, args.max_sessions)
-    stats, seen = Stats(), set()
-    loaded = [load_session(path, since, seen, stats) for path in files]
+    files, left = select(found, since, args.max_sessions, waiting)
+    stats = Stats()
+    loaded, unreadable = load_all(files, since, waiting, stats)
     sessions = [session for session in loaded if session.active]
     root, digests = str(repo), []
     for session in sessions:
         digests.append(out / f"{session.sid[:8]}.md")
-        digests[-1].write_text(digest(session, root))
+        digests[-1].write_text(
+            digest(session, root), encoding="utf-8", errors="replace"
+        )
 
-    (out / STAMP).write_text(started + "\n")
+    (out / STAMP).write_text(started + "\n", encoding="utf-8")
+    later = "".join(f"{waiting.get(f.stem, since)}\t{f.stem}\n" for f in left)
+    (out / BACKLOG).write_text(later, encoding="utf-8")
     lines = [
         f"REPO: {repo}",
         f"SINCE: {since or 'the oldest transcript'}",
         f"SESSIONS: {len(sessions)} analysed, "
         f"{len(loaded) - len(sessions)} with nothing new, "
-        f"{left_out} older left out by --max-sessions",
+        f"{unreadable} unreadable, "
+        f"{len(left)} older left for the next run",
         *stats.summary(),
         *titled("FAILED IN 2+ SESSIONS:", shared(sessions, "failed", root)),
         *titled("DENIED IN 2+ SESSIONS:", shared(sessions, "denied", root)),
@@ -1127,8 +1265,11 @@ def mark(repo: Path) -> int:
         print("Nothing to mark: run collect first.", file=sys.stderr)
         return 1
 
-    started = stamp.read_text()
-    (dream / "last_run").write_text(started)
+    started = stamp.read_text(encoding="utf-8")
+    (dream / "last_run").write_text(started, encoding="utf-8")
+    left = stamp.with_name(BACKLOG)
+    later = left.read_text(encoding="utf-8") if left.is_file() else ""
+    (dream / BACKLOG).write_text(later, encoding="utf-8")
     print(f"Marked. The next collect starts after {started.strip()}.")
 
     return 0
@@ -1159,6 +1300,12 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
 
 def main(argv: list[str] | None = None) -> int:
     """Run one command."""
+    for stream in (sys.stdout, sys.stderr):
+        # A transcript can hold half an emoji, and the locale may not
+        # be UTF-8: neither may stop the index from being printed.
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="replace")
+
     args = parse_args(argv)
     repo = repo_root(args.repo)
     if args.command == "mark":

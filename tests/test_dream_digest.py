@@ -463,28 +463,45 @@ def test_records_replayed_by_a_resumed_session_count_once(env: Env) -> None:
     assert "fix the parser" not in digest
 
 
-def test_a_dream_run_is_cut_from_the_session_tail(env: Env) -> None:
+DREAM_COMMAND = (
+    "<command-name>/context-kit:dream</command-name>"
+    "<command-message>dream</command-message>"
+)
+
+
+def test_a_dream_turn_is_left_out_of_the_session(env: Env) -> None:
     session = one_session()
-    session.prompt(
-        "<command-name>/context-kit:dream</command-name>"
-        "<command-message>dream</command-message>"
-    )
+    session.prompt(DREAM_COMMAND)
     session.run("python3 dream_digest.py collect", "boom", error=True)
-    session.prompt("accept proposal 2")
     session.write(env.sessions)
 
     env.collect()
 
     digest = env.digest(session.sid)
     assert "1. fix the parser\n" in digest
-    assert "accept proposal 2" not in digest
     assert "FAIL" not in digest
+
+
+def test_work_after_a_dream_turn_is_read(env: Env) -> None:
+    session = one_session()
+    session.prompt(DREAM_COMMAND)
+    session.run("python3 dream_digest.py collect", "boom", error=True)
+    session.prompt("stop, this repo uses pnpm")
+    session.run("npm test", "no lockfile", error=True)
+    session.write(env.sessions)
+
+    env.collect()
+
+    digest = env.digest(session.sid)
+    assert "2. stop, this repo uses pnpm\n" in digest
+    assert "- FAIL Bash: npm test\n" in digest
+    assert "dream_digest.py collect" not in digest
 
 
 def test_a_session_that_is_only_a_dream_run_is_skipped(env: Env) -> None:
     session = Transcript("aaaaaaaa-0001")
     session.result(session.call("Skill", skill="context-kit:dream"))
-    session.prompt("accept all")
+    session.run("python3 dream_digest.py mark")
     session.write(env.sessions)
 
     index = env.collect()
@@ -493,12 +510,12 @@ def test_a_session_that_is_only_a_dream_run_is_skipped(env: Env) -> None:
     assert not (env.out / "aaaaaaaa.md").exists()
 
 
-def test_a_dream_tail_stays_cut_once_its_start_is_before_since(
+def test_a_dream_turn_stays_out_once_its_start_is_before_since(
     env: Env,
 ) -> None:
     session = one_session()
     session.prompt("<command-name>/dream</command-name>")
-    session.prompt("accept proposal 2")
+    session.run("python3 dream_digest.py collect", "boom", error=True)
     session.write(env.sessions)
 
     index = env.collect("--since", "2026-11-20T10:02:30.000Z")
@@ -548,15 +565,29 @@ def test_dream_analyst_subagents_are_ignored(env: Env) -> None:
     assert "FAIL" not in env.digest(session.sid)
 
 
-def test_subagents_started_after_a_dream_run_are_ignored(env: Env) -> None:
+def test_subagents_started_during_a_dream_turn_are_ignored(
+    env: Env,
+) -> None:
     session = one_session()
-    session.prompt("<command-name>/context-kit:dream</command-name>")
+    session.prompt(DREAM_COMMAND)
     session.write(env.sessions)
     write_subagent(env, session, "general-purpose")
 
     env.collect()
 
     assert "FAIL" not in env.digest(session.sid)
+
+
+def test_subagents_started_after_a_dream_turn_are_read(env: Env) -> None:
+    session = one_session()
+    session.prompt(DREAM_COMMAND)
+    session.prompt("carry on with the parser")
+    session.write(env.sessions)
+    write_subagent(env, session, "general-purpose")
+
+    env.collect()
+
+    assert "- FAIL [general-purpose] Read: /nope\n" in env.digest(session.sid)
 
 
 def test_records_at_or_before_since_are_dropped(env: Env) -> None:
@@ -604,8 +635,38 @@ def collect_by_slug(env: Env) -> str:
     return env.capsys.readouterr().out
 
 
+def started_in(session: Transcript, folder: str) -> Transcript:
+    """Make a session look as if Claude Code was started in a folder."""
+    for record in session.records:
+        record["cwd"] = folder
+
+    return session
+
+
 def test_sessions_are_found_by_the_project_slug(env: Env) -> None:
-    one_session().write(config_sessions(env))
+    started_in(one_session(), str(env.repo.resolve())).write(
+        config_sessions(env)
+    )
+
+    assert "SESSIONS: 1 analysed" in collect_by_slug(env)
+
+
+def test_another_repo_with_the_same_slug_is_left_out(env: Env) -> None:
+    # /x/app/repo and /x/app-repo are filed under one folder name.
+    twin = f"{env.repo.resolve().parent}-repo"
+    assert dream_digest.project_slug(twin) == config_sessions(env).name
+    started_in(one_session(), twin).write(config_sessions(env))
+
+    assert "SESSIONS: 0 analysed" in collect_by_slug(env)
+
+
+def test_a_session_that_names_no_folder_is_kept_in_its_own_folder(
+    env: Env,
+) -> None:
+    session = one_session()
+    for record in session.records:
+        del record["cwd"]
+    session.write(config_sessions(env))
 
     assert "SESSIONS: 1 analysed" in collect_by_slug(env)
 
@@ -825,17 +886,26 @@ def test_digests_from_an_earlier_run_are_cleared(env: Env) -> None:
     assert not (env.out / "0ld0ld00.md").exists()
 
 
-def test_collect_writes_only_into_the_dream_folder(env: Env) -> None:
+def snapshot(root: Path) -> dict[Path, bytes]:
+    """Every file under a folder with its content."""
+    return {p: p.read_bytes() for p in root.rglob("*") if p.is_file()}
+
+
+def test_collect_changes_nothing_outside_the_dream_folder(env: Env) -> None:
     one_session().write(env.sessions)
     (env.repo / "CLAUDE.md").write_text("# App\n")
-    before = {p for p in env.repo.parent.rglob("*") if p.is_file()}
+    (env.repo / ".memories").mkdir()
+    (env.repo / ".memories" / "gotchas.md").write_text("- **Trap**: x\n")
+    before = snapshot(env.repo.parent)
 
     env.collect()
 
-    after = {p for p in env.repo.parent.rglob("*") if p.is_file()}
+    after = snapshot(env.repo.parent)
+    paths = before.keys() | after.keys()
+    changed = {p for p in paths if before.get(p) != after.get(p)}
     dream = env.repo / ".memories" / "dream"
-    assert all(dream in p.parents for p in after - before)
-    assert after - before
+    assert changed
+    assert all(dream in p.parents for p in changed)
 
 
 def test_the_dream_folder_ignores_itself(env: Env) -> None:
@@ -948,3 +1018,230 @@ def test_stale_refs_skips_the_files_save_rewrites(env: Env) -> None:
     refs = dream_digest.stale_refs(env.repo)
 
     assert refs == [".memories/gotchas.md:1 `src/gone.py`"]
+
+
+# --- Found in review --------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("text", "payload"),
+    [
+        ('{\\"password\\": \\"hunter2hunter2\\"}', "hunter2hunter2"),
+        ("redis://:hunter2hunter2@cache:6379/0", "hunter2hunter2"),
+        ("postgres://app:hunter2/hunter3@db/prod", "hunter3"),
+        ("curl -u admin:hunter2hunter2 https://example.com", "hunter2hunter2"),
+        ("docker login -u bob -p hunter2hunter2 ghcr.io", "hunter2hunter2"),
+        ("sshpass -p hunter2hunter2 ssh deploy@host", "hunter2hunter2"),
+        ("PASSWORD=hunter2,hunter3", "hunter3"),
+        ('password="hunter2\\"hunter3"', "hunter3"),
+        ("DB_PASS=hunter2hunter2", "hunter2hunter2"),
+        ("credentials=hunter2hunter2", "hunter2hunter2"),
+        ("NPM_AUTH=hunter2hunter2", "hunter2hunter2"),
+        (
+            "-----BEGIN PGP PRIVATE KEY BLOCK-----\nlQOYhunter2\n"
+            "-----END PGP PRIVATE KEY BLOCK-----",
+            "lQOYhunter2",
+        ),
+        (
+            "-----BEGIN RSA PRIVATE KEY-----\nMIIEhunter2\n"
+            "-----END RSA PRIVATE KEY-----",
+            "MIIEhunter2",
+        ),
+    ],
+)
+def test_credentials_in_commands_and_config_never_reach_a_digest(
+    env: Env, text: str, payload: str
+) -> None:
+    session = one_session()
+    session.prompt(f"run this: {text}")
+    session.run(f"deploy {text}", text, error=True)
+    session.write(env.sessions)
+
+    index = env.collect()
+
+    assert payload not in env.digest(session.sid)
+    assert payload not in index
+
+
+def test_a_url_with_a_port_keeps_its_path(env: Env) -> None:
+    session = one_session()
+    url = "http://localhost:3000/@vite/client"
+    session.run(f"curl {url}", "refused", error=True)
+    session.write(env.sessions)
+
+    env.collect()
+
+    assert url in env.digest(session.sid)
+
+
+def test_a_secret_is_never_cut_in_half_wherever_a_command_is_shown(
+    env: Env,
+) -> None:
+    token = "ghp_abcdefghijklmnopqrstuvwxyz0123456789"
+    for sid in ("aaaaaaaa-0001", "bbbbbbbb-0002"):
+        session = one_session(sid)
+        session.run("deploy " + "z" * 100 + " " + token, "boom", error=True)
+        session.run("echo " + "y" * 65 + " " + token)
+        for _ in range(3):
+            session.run("echo " + "r" * 105 + " " + token)
+        path = "/srv/" + "d" * 105 + "/" + token + ".env"
+        session.result(session.call("Edit", file_path=path))
+        session.write(env.sessions)
+
+    index = env.collect()
+
+    assert "FAILED IN 2+ SESSIONS:" in index
+    assert "ghp_" not in index
+    for sid in ("aaaaaaaa-0001", "bbbbbbbb-0002"):
+        digest = env.digest(sid)
+        assert "ghp_" not in digest
+        assert "    then: " in digest
+        assert "REPEATS:" in digest
+        assert "EDITS:" in digest
+
+
+def write_steering(env: Env, text: str) -> None:
+    """Write the repo's dream steering file."""
+    (env.repo / ".memories").mkdir(exist_ok=True)
+    (env.repo / ".memories" / "dream-steering.md").write_text(text)
+
+
+def test_thirty_ignored_patterns_are_all_shown(env: Env) -> None:
+    one_session().write(env.sessions)
+    reason = "already blocked by a rule, no need to say it twice in the file"
+    lines = [f"- 2026-12-01: pattern {n} ({reason})" for n in range(30)]
+    write_steering(env, "## Ignore\n" + "\n".join(lines) + "\n")
+
+    index = env.collect()
+
+    assert all(line in index for line in lines)
+
+
+def test_a_steering_file_too_long_to_show_points_at_the_rest(
+    env: Env,
+) -> None:
+    one_session().write(env.sessions)
+    lines = [f"- 2026-12-01: pattern {n} of many, end" for n in range(400)]
+    write_steering(env, "## Ignore\n" + "\n".join(lines) + "\n")
+
+    index = env.collect()
+
+    assert "read .memories/dream-steering.md for the rest" in index
+    shown = [line for line in index.splitlines() if line.startswith("- ")]
+    assert shown
+    assert all(line.endswith(", end") for line in shown)
+
+
+def test_a_secret_in_the_steering_file_is_never_cut_in_half(
+    env: Env,
+) -> None:
+    one_session().write(env.sessions)
+    token = "ghp_abcdefghijklmnopqrstuvwxyz0123456789"
+    # One long line, so the cut cannot fall on a line end.
+    filler = "x" * (dream_digest.STEERING_CHARS - 13)
+    write_steering(env, f"- {filler} {token}\n- more\n")
+
+    assert "ghp_" not in env.collect()
+
+
+def test_sessions_over_the_limit_are_read_by_the_next_run(env: Env) -> None:
+    one_session("aaaaaaaa-0001").write(env.sessions, age_days=3)
+    one_session("bbbbbbbb-0002").write(env.sessions, age_days=2)
+    one_session("cccccccc-0003").write(env.sessions, age_days=1)
+
+    first = env.collect("--max-sessions", "2")
+    assert dream_digest.main(["mark", "--repo", str(env.repo)]) == 0
+    second = env.collect("--max-sessions", "2")
+
+    assert "1 older left for the next run" in first
+    assert "SESSIONS: 1 analysed" in second
+    assert "1. fix the parser\n" in env.digest("aaaaaaaa-0001")
+
+
+def test_a_session_left_for_later_is_read_only_once(env: Env) -> None:
+    one_session("aaaaaaaa-0001").write(env.sessions, age_days=2)
+    one_session("bbbbbbbb-0002").write(env.sessions, age_days=1)
+    for _ in range(2):
+        env.collect("--max-sessions", "1")
+        assert dream_digest.main(["mark", "--repo", str(env.repo)]) == 0
+
+    assert "SESSIONS: 0 analysed" in env.collect("--max-sessions", "1")
+
+
+def test_a_broken_character_does_not_stop_the_run(env: Env) -> None:
+    for sid in ("aaaaaaaa-0001", "bbbbbbbb-0002"):
+        session = one_session(sid)
+        session.prompt("deploy \ud83d now")
+        session.run("npm test \ud83d", "boom \ud83d", error=True)
+        session.write(env.sessions)
+
+    index = env.collect()
+
+    assert "SESSIONS: 2 analysed" in index
+    assert "FAILED IN 2+ SESSIONS:" in index
+    assert "2. deploy" in env.digest("aaaaaaaa-0001")
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root reads any file")
+def test_an_unreadable_transcript_is_counted_and_skipped(env: Env) -> None:
+    one_session("aaaaaaaa-0001").write(env.sessions)
+    locked = one_session("bbbbbbbb-0002").write(env.sessions)
+    locked.chmod(0)
+
+    try:
+        index = env.collect()
+    finally:
+        locked.chmod(0o644)
+
+    assert "SESSIONS: 1 analysed" in index
+    assert "1 unreadable" in index
+
+
+def test_an_unexpected_field_type_does_not_lose_the_prompt(env: Env) -> None:
+    session = one_session()
+    session.prompt("second prompt", promptSource={"kind": "typed"})
+    session.write(env.sessions)
+
+    env.collect()
+
+    assert "2. second prompt\n" in env.digest(session.sid)
+
+
+def test_mark_keeps_what_was_written_while_the_dream_ran(
+    env: Env, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    clock = iter(f"2020-01-0{day}T00:00:00.000Z" for day in range(1, 9))
+    monkeypatch.setattr(dream_digest, "now_iso", lambda: next(clock))
+    old = Transcript("aaaaaaaa-0001", start="2019-06-01T10:00:00")
+    old.prompt("fix the parser")
+    old.write(env.sessions)
+    env.collect()
+    late = Transcript("bbbbbbbb-0002", start="2020-01-01T00:10:00")
+    late.prompt("typed while the dream was running")
+    late.write(env.sessions)
+
+    assert dream_digest.main(["mark", "--repo", str(env.repo)]) == 0
+
+    assert "SESSIONS: 1 analysed" in env.collect()
+    assert "typed while the dream" in env.digest(late.sid)
+
+
+def test_the_stamp_is_taken_before_any_session_is_read(
+    env: Env, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    now = ["2020-01-01T00:00:00.000Z"]
+    read = dream_digest.load_session
+
+    def slow_read(*args: object) -> object:
+        now[0] = "2020-01-02T00:00:00.000Z"
+
+        return read(*args)
+
+    monkeypatch.setattr(dream_digest, "now_iso", lambda: now[0])
+    monkeypatch.setattr(dream_digest, "load_session", slow_read)
+    one_session().write(env.sessions)
+
+    env.collect()
+
+    stamp = (env.out / "collect_started").read_text().strip()
+    assert stamp == "2020-01-01T00:00:00.000Z"
