@@ -328,8 +328,15 @@ class Session:
 
     @property
     def active(self) -> bool:
-        """Whether anything in scope happened in the session."""
-        return bool(self.prompts or self.calls)
+        """Whether the session has a prompt or something that went wrong.
+
+        Anything else, such as a bare /load, has nothing to learn from
+        and would only pad the session count prevalence is measured by.
+        """
+        # shortcut: a promptless stretch that only repeats a command is
+        # dropped too; count repeats here if /dream misses procedures.
+        wrong = any(call.outcome in LABELS for call in self.calls)
+        return bool(self.prompts or self.interrupts or wrong)
 
     def note(self, record: dict) -> None:
         """Take the date and branch from the first records in scope."""
@@ -1283,7 +1290,8 @@ def collect(repo: Path, args: argparse.Namespace) -> int:
         f"REPO: {repo}",
         f"SINCE: {since or 'the oldest transcript'}",
         f"SESSIONS: {len(sessions)} analysed, "
-        f"{len(loaded) - len(sessions)} with nothing new, "
+        f"{len(loaded) - len(sessions)} with no prompt "
+        "and nothing gone wrong, "
         f"{unreadable} unreadable, "
         f"{len(left)} older left for the next run",
         *stats.summary(),

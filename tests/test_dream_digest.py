@@ -1306,3 +1306,20 @@ def test_collect_says_how_many_stale_refs_were_cut(env: Env) -> None:
     index = env.collect()
 
     assert "- CLAUDE.md:8 `src/gone7.py`\n(2 more not shown)\n" in index
+
+
+def test_a_session_with_no_prompt_and_nothing_wrong_is_not_analysed(
+    env: Env,
+) -> None:
+    quiet = Transcript("aaaaaaaa-0001")
+    quiet.run("ls")
+    quiet.write(env.sessions)
+    failing = Transcript("bbbbbbbb-0002")
+    failing.run("ls .claude", "Exit code 1", error=True)
+    failing.write(env.sessions)
+
+    index = env.collect()
+
+    quiet_count = "1 with no prompt and nothing gone wrong"
+    assert f"SESSIONS: 1 analysed, {quiet_count}" in index
+    assert not (env.out / "aaaaaaaa.md").exists()
