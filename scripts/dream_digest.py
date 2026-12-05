@@ -1236,11 +1236,30 @@ def relative(path: Path, repo: Path) -> str:
 # --- Commands ---------------------------------------------------------
 
 
+def stamp(moment: datetime) -> str:
+    """A time in the transcripts' own format, so strings compare in order."""
+    utc = moment.astimezone(timezone.utc)
+
+    return utc.strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"
+
+
 def now_iso() -> str:
     """The current time in the transcripts' own timestamp format."""
-    now = datetime.now(timezone.utc)
+    return stamp(datetime.now(timezone.utc))
 
-    return now.strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"
+
+def utc_time(text: str) -> str:
+    """A --since value as a transcript timestamp. No zone means UTC."""
+    try:
+        moment = datetime.fromisoformat(text.replace("Z", "+00:00"))
+    except ValueError:
+        message = f"not an ISO time: {text!r}"
+        raise argparse.ArgumentTypeError(message) from None
+
+    if moment.tzinfo is None:
+        moment = moment.replace(tzinfo=timezone.utc)
+
+    return stamp(moment)
 
 
 def work_folder(dream: Path) -> Path:
@@ -1343,7 +1362,11 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
     gather = commands.add_parser("collect", help="write digests and an index")
     gather.add_argument("--repo", help="repo to analyse (default: this one)")
     gather.add_argument("--out", help="folder for the digests")
-    gather.add_argument("--since", help="only records after this UTC time")
+    gather.add_argument(
+        "--since",
+        type=utc_time,
+        help="only records after this ISO time (UTC when it has no zone)",
+    )
     gather.add_argument(
         "--transcripts-dir",
         action="append",

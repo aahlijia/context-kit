@@ -603,6 +603,42 @@ def test_records_at_or_before_since_are_dropped(env: Env) -> None:
     assert "old prompt" not in digest
 
 
+def test_since_with_an_offset_is_compared_in_utc(env: Env) -> None:
+    session = Transcript("aaaaaaaa-0001", start="2026-11-20T10:00:00")
+    session.prompt("old prompt")
+    session.prompt("new prompt")
+    session.write(env.sessions)
+
+    env.collect("--since", "2026-11-20T15:01:00+05:00")
+
+    digest = env.digest(session.sid)
+    assert "1. new prompt\n" in digest
+    assert "old prompt" not in digest
+
+
+def test_since_without_a_zone_is_utc_when_picking_files(
+    env: Env, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Written at 11:00 UTC: after 10:00 UTC, before 10:00 at UTC-12.
+    path = one_session().write(env.sessions)
+    written = datetime(2026, 11, 20, 11, tzinfo=timezone.utc).timestamp()
+    os.utime(path, (written, written))
+    monkeypatch.setenv("TZ", "Etc/GMT+12")
+    time.tzset()
+    try:
+        index = env.collect("--since", "2026-11-20T10:00:30")
+    finally:
+        monkeypatch.undo()
+        time.tzset()
+
+    assert "SESSIONS: 1 analysed" in index
+
+
+def test_since_that_is_not_a_time_is_refused(env: Env) -> None:
+    with pytest.raises(SystemExit):
+        env.collect("--since", "yesterday")
+
+
 def test_mark_makes_the_next_collect_skip_reported_sessions(
     env: Env,
 ) -> None:
