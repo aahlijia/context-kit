@@ -258,6 +258,22 @@ audit_claude_md_readers() {
     echo "$readers" | sed 's/^/  /'
 }
 
+# Homes git ignores: moving text into one from a tracked CLAUDE.md takes it
+# out of the repo. Probes a path inside each folder, since the files may not
+# exist yet. Reads $md from audit_claude_md.
+audit_ignored_homes() {
+    ignored=""
+    for p in "$md" .claude/rules/ .claude/skills/ .claude/settings.json; do
+        [ -n "$p" ] || continue
+        probe="$p"
+        case "$p" in */) probe="${p}x.md" ;; esac
+        if git -C "$repo" check-ignore -q "$probe" 2>/dev/null; then
+            ignored="$ignored $p"
+        fi
+    done
+    echo "IGNORED HOMES:${ignored:- none}"
+}
+
 audit_rules() {
     rules="$(cd "$repo/.claude/rules" 2>/dev/null && find . -name '*.md' | sed 's|^\./||' | sort)"
     if [ -z "$rules" ]; then
@@ -308,6 +324,7 @@ audit() {
     header
     audit_claude_md
     audit_claude_md_readers
+    audit_ignored_homes
     audit_rules
     audit_memory_gitignore
     audit_ask_rules

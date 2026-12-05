@@ -85,8 +85,10 @@ step is done, report "Nothing to change" and stop.
    `Edit(/.claude/CLAUDE.md)` instead.
 
 6. **Show the proposals** as one numbered list: what moves, from where,
-   to where, and the `CLAUDE.md` line count before and after. Then wait
-   for the user's choice. If the note above already accepts or rejects
+   to where, and the `CLAUDE.md` line count before and after. When a
+   move goes from a home git tracks to one under `IGNORED HOMES`, say
+   so in that proposal: the text leaves the repo, and everyone else
+   who works in it loses it. Then wait for the user's choice. If the note above already accepts or rejects
    proposals, apply that choice without asking again.
 7. **Apply** the accepted ones. Moved text keeps its wording and takes
    the home's format. Write the new home first, then remove the text

@@ -253,6 +253,27 @@ def test_audit_lists_code_that_names_claude_md(repo: Path) -> None:
     assert "settings.json" not in out
 
 
+def test_audit_reports_no_ignored_homes(repo: Path) -> None:
+    (repo / "CLAUDE.md").write_text("# App\n")
+
+    assert "IGNORED HOMES: none\n" in run(repo, "audit")
+
+
+def test_audit_lists_claude_folder_homes_git_ignores(repo: Path) -> None:
+    (repo / "CLAUDE.md").write_text("# App\n")
+    (repo / ".gitignore").write_text(".claude/\n")
+
+    homes = ".claude/rules/ .claude/skills/ .claude/settings.json"
+    assert f"IGNORED HOMES: {homes}\n" in run(repo, "audit")
+
+
+def test_audit_lists_an_ignored_claude_md(repo: Path) -> None:
+    (repo / "CLAUDE.md").write_text("# App\n")
+    (repo / ".gitignore").write_text("CLAUDE.md\n")
+
+    assert "IGNORED HOMES: CLAUDE.md\n" in run(repo, "audit")
+
+
 def test_audit_reports_no_rules(repo: Path) -> None:
     assert "RULES: none\n" in run(repo, "audit")
 
