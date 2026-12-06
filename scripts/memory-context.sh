@@ -227,6 +227,10 @@ save() {
     if [ -n "$dir" ] && [ "$legacy" -eq 0 ]; then
         echo "DECISION HEADINGS:"
         grep '^### ' "$dir/decisions.md" 2>/dev/null | sed 's/^/  /'
+        n="$(grep -c '^### ' "$dir/decisions.md" 2>/dev/null)"
+        if [ "${n:-0}" -gt 40 ]; then
+            echo "FOLD: $n decisions, past 40. Fold the oldest into the \`## Earlier decisions (summary)\` paragraph at the top."
+        fi
         echo "GOTCHAS: $(grep -c '^- ' "$dir/gotchas.md" 2>/dev/null || echo 0) bullets"
         show current_state.md
     fi

@@ -106,9 +106,10 @@ Anything claimed as done should show up there.
   ```
 
   If a new decision reverses an old heading, Read the file and append
-  `**Superseded YYYY-MM-DD:** <what replaced it>` to the old entry. Past
-  ~40 entries, fold the oldest into an `## Earlier decisions (summary)`
-  paragraph at the top, keeping dates.
+  `**Superseded YYYY-MM-DD:** <what replaced it>` to the old entry.
+  **A `FOLD:` line above** means the file is past 40 entries: Read it
+  and fold the oldest into an `## Earlier decisions (summary)` paragraph
+  at the top, keeping dates, until 40 headings are left.
 
 - **`gotchas`**: append one bullet per new trap (symptom plus fix) the
   same way. Read the file only to remove a gotcha this session proved

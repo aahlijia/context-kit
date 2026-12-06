@@ -194,6 +194,25 @@ def test_save_leaves_the_session_log_to_log_mode(repo: Path) -> None:
     assert "session_log.md ===" not in run(repo, "save")
 
 
+def headings(count: int) -> str:
+    """A decisions file with count dated headings."""
+    return "".join(
+        f"### 2026-12-01: decision {n}\n- **Why:** x\n" for n in range(count)
+    )
+
+
+def test_save_asks_to_fold_past_forty_decisions(repo: Path) -> None:
+    write_memory(repo, "decisions.md", headings(41))
+
+    assert "FOLD: 41 decisions, past 40." in run(repo, "save")
+
+
+def test_save_does_not_ask_to_fold_forty_decisions(repo: Path) -> None:
+    write_memory(repo, "decisions.md", headings(40))
+
+    assert "FOLD:" not in run(repo, "save")
+
+
 def session_log(repo: Path) -> list[str]:
     """The lines of the repo's session_log.md."""
     return (repo / ".memories" / "session_log.md").read_text().splitlines()

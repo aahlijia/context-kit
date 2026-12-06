@@ -307,7 +307,9 @@ decision headings, the gotcha count and `current_state` are injected
 the same way. `current_state` is rewritten, `decisions` and `gotchas`
 are appended, so a normal save does zero reads. The model never sees
 `session_log`: `log` puts the new entry on top and keeps ten. Copying
-the log back out by hand cost up to 1,600 output tokens a save. The diff
+the log back out by hand cost up to 1,600 output tokens a save. Past 40
+decisions the script prints a `FOLD:` line, since the rule alone in the
+skill didn't get followed (oodleflow reached 88). The diff
 summary grounds "what happened" in git, which matters after a long
 session has been compacted.
 
@@ -339,8 +341,7 @@ proposals, writes the report, and walks you through it.
 - `current_state` under about 60 lines
 - `session_log` newest 10
 - `gotchas` about 30 bullets, then consolidated
-- `decisions` about 40 entries, then the oldest are folded into a
-  summary
+- `decisions` 40 entries, then the oldest are folded into a summary
 - A dream report: at most 10 proposals
 - A session digest: 6 KB
 
