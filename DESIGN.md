@@ -293,9 +293,11 @@ and `digest --nudge`, the startup hook, about 55 ms.
 
 **SessionStart hook.** Runs `digest` after resume, `/clear` and
 compaction, and `digest --nudge` at startup. Prints nothing in a repo
-with no memory, so it costs 0 tokens there. Otherwise about 300 to 400
+with no memory, so it costs 0 tokens there. Otherwise about 350 to 800
 tokens: last save and freshness, `## In flight`, `## Next steps`,
-`## Blockers`. The nudge compares transcript dates with
+`## Blockers`. Each line stops at 200 characters, because it loads in
+every session and again after every compaction. `/load` shows the whole
+line. The nudge compares transcript dates with
 `.memories/dream/last_run` and adds one line at ten or more.
 
 **`/load`.** The script output is injected into the prompt before the
@@ -342,6 +344,7 @@ proposals, writes the report, and walks you through it.
 - `session_log` newest 10
 - `gotchas` about 30 bullets, then consolidated
 - `decisions` 40 entries, then the oldest are folded into a summary
+- The session-start digest: 200 characters a line
 - A dream report: at most 10 proposals
 - A session digest: 6 KB
 

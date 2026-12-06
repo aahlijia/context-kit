@@ -139,6 +139,25 @@ def test_digest_caps_in_flight_at_six_lines(repo: Path) -> None:
     assert "- item 7" not in out
 
 
+def test_digest_cuts_a_line_past_200_characters(repo: Path) -> None:
+    write_memory(repo, "current_state.md", f"## Next steps\n1. {'x' * 300}\n")
+
+    assert f"1. {'x' * 197}…\n" in run(repo, "digest")
+
+
+def test_digest_keeps_a_line_of_200_characters(repo: Path) -> None:
+    line = f"- {'x' * 198}"
+    write_memory(repo, "current_state.md", f"## In flight\n{line}\n")
+
+    assert f"{line}\n" in run(repo, "digest")
+
+
+def test_digest_counts_characters_not_bytes(repo: Path) -> None:
+    write_memory(repo, "current_state.md", f"## Blockers\n- {'é' * 300}\n")
+
+    assert f"- {'é' * 198}…\n" in run(repo, "digest")
+
+
 def test_freshness_up_to_date_when_saved_head_is_head(repo: Path) -> None:
     saved_at(repo, git(repo, "rev-parse", "--short", "HEAD"))
 

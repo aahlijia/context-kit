@@ -151,14 +151,22 @@ header() {
     echo "LAST SAVE: ${last_date:-never} | HEAD ${last_sha:-n/a} | $(freshness)"
 }
 
+# Cut a line past 200 characters: the digest loads in every session and
+# after every compaction, and /load shows the whole line.
+# shortcut: without the en_US.UTF-8 locale sed counts bytes and may split a
+# character, add a fallback if this ever runs outside macOS.
+clip() {
+    LC_ALL=en_US.UTF-8 sed 's/^\(.\{200\}\).\{1,\}$/\1…/'
+}
+
 digest() {
     [ -z "$dir" ] && exit 0
     state="$state_dir/current_state.md"
     echo "[context-kit] Project memory for this repo is in ${dir#"$repo"/}/"
     echo "Last /save: ${last_date:-never} ($(freshness))."
-    inflight="$(section "$state" "In flight" | head -6)"
-    next="$(section "$state" "Next steps" | head -8)"
-    blockers="$(section "$state" "Blockers" | head -5)"
+    inflight="$(section "$state" "In flight" | head -6 | clip)"
+    next="$(section "$state" "Next steps" | head -8 | clip)"
+    blockers="$(section "$state" "Blockers" | head -5 | clip)"
     [ -n "$inflight" ] && printf 'In flight:\n%s\n' "$inflight"
     [ -n "$next" ] && printf 'Next steps:\n%s\n' "$next"
     [ -n "$blockers" ] && printf 'Blockers / open questions:\n%s\n' "$blockers"
