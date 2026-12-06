@@ -61,10 +61,12 @@ state_dir="$dir"
 if [ -n "$main" ] && [ "$legacy" -eq 0 ]; then state_dir="$main/.memories"; fi
 
 # Top session_log entry: "- DATE | SHA | session ID | summary".
+# Every awk over a file the model or user wrote runs with LC_ALL=C: under a
+# UTF-8 locale macOS awk dies on an invalid byte. The markers are ASCII.
 last_line=""
 [ -n "$state_dir" ] && last_line="$(grep -m1 '^- ' "$state_dir/session_log.md" 2>/dev/null)"
-last_date="$(printf '%s' "$last_line" | awk -F' [|] ' '{sub(/^- /, "", $1); print $1}')"
-last_sha="$(printf '%s' "$last_line" | awk -F' [|] ' '{print $2}' | tr -d ' ')"
+last_date="$(printf '%s' "$last_line" | LC_ALL=C awk -F' [|] ' '{sub(/^- /, "", $1); print $1}')"
+last_sha="$(printf '%s' "$last_line" | LC_ALL=C awk -F' [|] ' '{print $2}' | tr -d ' ')"
 
 freshness() {
     if [ "$in_git" -eq 0 ] || [ -z "$last_sha" ] || [ "$last_sha" = "n/a" ]; then
@@ -87,7 +89,7 @@ commits_since() {
 
 # Body of one "## Heading" section of a memory file, blank lines dropped.
 section() {
-    awk -v h="## $2" 'index($0, h) == 1 {f = 1; next} /^## /{f = 0} f && NF' "$1" 2>/dev/null
+    LC_ALL=C awk -v h="## $2" 'index($0, h) == 1 {f = 1; next} /^## /{f = 0} f && NF' "$1" 2>/dev/null
 }
 
 # Newest ECC /save-session handoff, if it's dated after the last save.
@@ -120,7 +122,9 @@ gotcha_titles() {
     [ -f "$dir/gotchas.md" ] || return
     echo
     echo "=== gotchas.md (titles; read one with sed -n 'N,Np' ${dir#"$repo"/}/gotchas.md) ==="
-    awk '/^- /{t = $0; if (match(t, /\*\*[^*]+\*\*/)) t = substr(t, RSTART + 2, RLENGTH - 4); else t = substr(t, 3, 100); print NR ": " t}' "$dir/gotchas.md"
+    # shortcut: substr counts bytes, so an untitled gotcha's 100-byte cut can
+    # split a character; cut with sed like clip() if that ever shows up.
+    LC_ALL=C awk '/^- /{t = $0; if (match(t, /\*\*[^*]+\*\*/)) t = substr(t, RSTART + 2, RLENGTH - 4); else t = substr(t, 3, 100); print NR ": " t}' "$dir/gotchas.md"
 }
 
 show() {
@@ -153,10 +157,16 @@ header() {
 
 # Cut a line past 200 characters: the digest loads in every session and
 # after every compaction, and /load shows the whole line.
+# BSD sed stops at an invalid byte, so then the lines print uncut.
 # shortcut: without the en_US.UTF-8 locale sed counts bytes and may split a
 # character, add a fallback if this ever runs outside macOS.
 clip() {
-    LC_ALL=en_US.UTF-8 sed 's/^\(.\{200\}\).\{1,\}$/\1…/'
+    whole="$(cat)"
+    if cut="$(printf '%s\n' "$whole" | LC_ALL=en_US.UTF-8 sed 's/^\(.\{200\}\).\{1,\}$/\1…/' 2>/dev/null)"; then
+        printf '%s\n' "$cut"
+    else
+        printf '%s\n' "$whole"
+    fi
 }
 
 digest() {
@@ -268,7 +278,7 @@ project_dir() {
 
 # "yes" when a rule file's frontmatter has a paths: key, else "no".
 has_paths() {
-    awk 'NR == 1 && $0 != "---" {exit}
+    LC_ALL=C awk 'NR == 1 && $0 != "---" {exit}
          NR > 1 && $0 == "---" {exit}
          /^paths:/ {found = 1; exit}
          END {print (found ? "yes" : "no")}' "$1"

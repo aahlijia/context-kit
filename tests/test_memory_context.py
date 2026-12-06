@@ -59,8 +59,8 @@ def commit(repo: Path, name: str) -> str:
     return git(repo, "rev-parse", "--short", "HEAD")
 
 
-def run(repo: Path, *args: str) -> str:
-    """Run the script in repo with an empty HOME and return stdout."""
+def script_env(repo: Path) -> dict[str, str]:
+    """The environment the script runs in: repo as project, empty HOME."""
     env = {
         **os.environ,
         **GIT_ENV,
@@ -68,12 +68,33 @@ def run(repo: Path, *args: str) -> str:
         "HOME": str(repo.parent),
     }
     env.pop("CLAUDE_CONFIG_DIR", None)
+
+    return env
+
+
+def run(repo: Path, *args: str) -> str:
+    """Run the script in repo with an empty HOME and return stdout."""
+    result = subprocess.run(
+        ["/bin/bash", str(SCRIPT), *args],
+        cwd=repo,
+        env=script_env(repo),
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+
+    return result.stdout
+
+
+def run_utf8(repo: Path, *args: str) -> bytes:
+    """Run the script under a UTF-8 locale and return raw stdout."""
+    env = {**script_env(repo), "LANG": "en_US.UTF-8"}
+    env.pop("LC_ALL", None)
     result = subprocess.run(
         ["/bin/bash", str(SCRIPT), *args],
         cwd=repo,
         env=env,
         capture_output=True,
-        text=True,
         check=True,
     )
 
@@ -156,6 +177,42 @@ def test_digest_counts_characters_not_bytes(repo: Path) -> None:
     write_memory(repo, "current_state.md", f"## Blockers\n- {'é' * 300}\n")
 
     assert f"- {'é' * 198}…\n" in run(repo, "digest")
+
+
+def write_bytes(path: Path, data: bytes) -> None:
+    """Write raw bytes, for a file holding an invalid UTF-8 byte."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(data)
+
+
+def test_digest_keeps_a_section_with_a_bad_byte(repo: Path) -> None:
+    state = b"## In flight\n- bad \xff byte\n- after it\n"
+    write_bytes(repo / ".memories" / "current_state.md", state)
+
+    out = run_utf8(repo, "digest")
+
+    assert b"In flight:\n- bad \xff byte\n- after it\n" in out
+
+
+def test_digest_reads_a_save_whose_summary_has_a_bad_byte(repo: Path) -> None:
+    log = b"- 2026-12-01 | abc1234 | session abc | bad \xff byte\n"
+    write_bytes(repo / ".memories" / "session_log.md", log)
+
+    assert b"Last /save: 2026-12-01 (" in run_utf8(repo, "digest")
+
+
+def test_load_lists_gotcha_titles_past_a_bad_byte(repo: Path) -> None:
+    gotchas = b"- **Bad \xff title**: fix\n- **Next**: fix\n"
+    write_bytes(repo / ".memories" / "gotchas.md", gotchas)
+
+    assert b"2: Next\n" in run_utf8(repo, "load")
+
+
+def test_audit_reads_rule_frontmatter_with_a_bad_byte(repo: Path) -> None:
+    rule = b'---\nname: \xff\npaths:\n  - "src/**"\n---\nUse v2.\n'
+    write_bytes(repo / ".claude" / "rules" / "api.md", rule)
+
+    assert b"  api.md (paths: yes)\n" in run_utf8(repo, "audit")
 
 
 def test_freshness_up_to_date_when_saved_head_is_head(repo: Path) -> None:
