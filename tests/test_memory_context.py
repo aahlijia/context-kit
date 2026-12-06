@@ -4,6 +4,7 @@ import os
 import re
 import subprocess
 import time
+from datetime import date
 from pathlib import Path
 
 import pytest
@@ -184,6 +185,65 @@ def test_load_is_the_default_mode(repo: Path) -> None:
 
 def test_save_reports_a_first_save_without_memory(repo: Path) -> None:
     assert "STATUS: first save" in run(repo, "save")
+
+
+def test_save_leaves_the_session_log_to_log_mode(repo: Path) -> None:
+    write_memory(repo, "current_state.md", STATE)
+    saved_at(repo, "abc1234")
+
+    assert "session_log.md ===" not in run(repo, "save")
+
+
+def session_log(repo: Path) -> list[str]:
+    """The lines of the repo's session_log.md."""
+    return (repo / ".memories" / "session_log.md").read_text().splitlines()
+
+
+def test_log_puts_a_dated_entry_with_head_first(repo: Path) -> None:
+    saved_at(repo, "abc1234")
+    head = git(repo, "rev-parse", "--short", "HEAD")
+
+    out = run(repo, "log", "s1", "did things")
+
+    entry = f"- {date.today().isoformat()} | {head} | session s1 | did things"
+    assert session_log(repo) == [
+        entry,
+        "- 2026-12-01 | abc1234 | session abc | summary",
+    ]
+    assert f"LOGGED: {entry}" in out
+
+
+def test_log_keeps_the_newest_ten_entries(repo: Path) -> None:
+    old = "".join(
+        f"- 2026-11-{n:02} | abc | session x | {n}\n" for n in range(1, 13)
+    )
+    write_memory(repo, "session_log.md", old)
+
+    run(repo, "log", "s1", "new")
+
+    lines = session_log(repo)
+    assert len(lines) == 10
+    assert lines[0].endswith("| new")
+    assert lines[-1].endswith("| 9")
+
+
+def test_log_creates_the_memory_folder(repo: Path) -> None:
+    run(repo, "log", "s1", "first")
+
+    assert session_log(repo)[0].endswith("| session s1 | first")
+
+
+def test_log_keeps_a_summary_on_one_line(repo: Path) -> None:
+    run(repo, "log", "s1", "one\ntwo")
+
+    assert session_log(repo)[0].endswith("| one two")
+
+
+def test_log_without_a_summary_writes_nothing(repo: Path) -> None:
+    out = run(repo, "log", "s1")
+
+    assert out.startswith("log: usage")
+    assert not (repo / ".memories").exists()
 
 
 def project_slug(repo: Path) -> str:
@@ -503,16 +563,18 @@ def test_load_in_a_worktree_shows_the_main_checkouts_state(
     assert f"=== current_state.md ===\n{STATE}" in run(tree, "load")
 
 
-def test_save_in_a_worktree_shows_the_main_checkouts_session_log(
+def test_log_in_a_worktree_writes_the_main_checkouts_session_log(
     repo: Path,
 ) -> None:
     commit_memory(repo, "gotchas.md", "- **Trap**: fix\n")
     saved_at(repo, "abc1234")
     tree = add_worktree(repo)
 
-    out = run(tree, "save")
+    run(tree, "log", "s1", "from the branch")
 
-    assert "=== session_log.md ===\n- 2026-12-01 | abc1234 |" in out
+    assert session_log(repo)[0].endswith("| from the branch")
+    assert session_log(repo)[1].startswith("- 2026-12-01 | abc1234 |")
+    assert not (tree / ".memories" / "session_log.md").exists()
 
 
 def test_save_in_a_worktree_names_the_folder_state_is_kept_in(

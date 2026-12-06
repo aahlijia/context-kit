@@ -272,7 +272,7 @@ procedure worth a skill, `skill-creator` builds and tests it.
 
 ## Pieces
 
-**`scripts/memory-context.sh digest|load|save|audit|homes`** gathers
+**`scripts/memory-context.sh digest|load|save|log|audit|homes`** gathers
 everything in one pass: repo, memory folder, file list, last save,
 freshness, commits since, git status, core file contents. Bash 3.2,
 never errors out. Freshness covers up to date, N commits since, saved
@@ -303,9 +303,11 @@ model sees it, so the core brief takes zero tool calls. A topic adds a
 read of `decisions`. `--full` reads the rest.
 
 **`/save`.** Git state, a `diff --stat` of commits since the last save,
-decision headings, the gotcha count and the two volatile files are
-injected the same way. The volatile files are rewritten, `decisions`
-and `gotchas` are appended, so a normal save does zero reads. The diff
+decision headings, the gotcha count and `current_state` are injected
+the same way. `current_state` is rewritten, `decisions` and `gotchas`
+are appended, so a normal save does zero reads. The model never sees
+`session_log`: `log` puts the new entry on top and keeps ten. Copying
+the log back out by hand cost up to 1,600 output tokens a save. The diff
 summary grounds "what happened" in git, which matters after a long
 session has been compacted.
 

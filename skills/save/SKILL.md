@@ -22,9 +22,8 @@ Note from the user: $ARGUMENTS
 
 That's the repo, memory folder and files, last saved HEAD, commits,
 files changed and working-tree changes since, existing decision
-headings, the gotcha count, and the current `current_state` and
-`session_log`. Don't re-run any of it, and don't Read those two files:
-they're above in full.
+headings, the gotcha count, and the current `current_state`. Don't
+re-run any of it, and don't Read `current_state`: it's above in full.
 
 ## What goes where
 
@@ -40,9 +39,10 @@ Memories live in `<repo>/.memories/<name>.md`:
 
 **A `STATE:` line above** means this session is in a linked git
 worktree. git ignores `current_state` and `session_log`, so a copy
-written here would be deleted with the worktree. Write those two in the
-`STATE` folder (`mkdir -p` it first if it is missing); every worktree of
-the repo shares them. Keep the in-flight items the copy above holds for
+written here would be deleted with the worktree. Write `current_state`
+in the `STATE` folder (`mkdir -p` it first if it is missing); the `log`
+call below already writes `session_log` there. Every worktree of the
+repo shares them. Keep the in-flight items the copy above holds for
 other branches, and name this branch on the ones you add. Everything
 else goes in this worktree's `.memories/` as usual and is committed on
 its branch.
@@ -114,15 +114,16 @@ Anything claimed as done should show up there.
   same way. Read the file only to remove a gotcha this session proved
   obsolete, or when the count is past ~30 and needs consolidating.
 
-- **`session_log`**: rewrite it the same way, new entry first, keeping
-  the newest 10 from the copy above:
+- **`session_log`**: don't write it yourself. Run this last, with a
+  one-line summary in single quotes (with the user's note if given, and
+  a migration if this save did one):
 
-  ```markdown
-  - YYYY-MM-DD | <short HEAD> | session <id> | <one-line summary, with the user's note if given>
+  ```bash
+  "${CLAUDE_PLUGIN_ROOT}/scripts/memory-context.sh" log ${CLAUDE_SESSION_ID} '<summary>'
   ```
 
-  Use `n/a` for HEAD outside git. Mention a migration if this save did
-  one.
+  It adds the date and HEAD, puts the entry first, keeps the newest 10,
+  and prints the line it wrote after `LOGGED:`.
 
 - **Wrong facts**: if this session proved any memory wrong, fix or
   remove it. Stale memory is worse than none.

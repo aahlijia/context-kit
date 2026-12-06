@@ -2,11 +2,13 @@
 # Gather project-memory context in one pass, so /load, /save and the
 # SessionStart hook never spend model round trips on ls/cat/git.
 #
-# Usage: memory-context.sh digest [--nudge]|load|save|audit|homes
+# Usage: memory-context.sh digest [--nudge]|load|save|log ID SUMMARY|audit|homes
 #   digest  short brief for the SessionStart hook (silent when no memory);
 #           --nudge adds one line when sessions have piled up since /dream
 #   load    metadata plus the core memories, for /load
-#   save    metadata, git state and the two files /save rewrites
+#   save    metadata, git state and the current_state /save rewrites
+#   log     put "- DATE | HEAD | session ID | SUMMARY" first in session_log,
+#           keeping the newest 10
 #   audit   where this repo's context lives today, for /setup
 #   homes   the table of which kind of fact lives where
 #
@@ -227,8 +229,23 @@ save() {
         grep '^### ' "$dir/decisions.md" 2>/dev/null | sed 's/^/  /'
         echo "GOTCHAS: $(grep -c '^- ' "$dir/gotchas.md" 2>/dev/null || echo 0) bullets"
         show current_state.md
-        show session_log.md
     fi
+}
+
+# The model would otherwise read the whole log and write it back as output
+# tokens just to add one line. Lives where state does: the main checkout.
+log_entry() {
+    if [ -z "${3:-}" ]; then
+        echo "log: usage: memory-context.sh log SESSION_ID SUMMARY"
+        return
+    fi
+    target="${main:-$repo}/.memories"
+    mkdir -p "$target" 2>/dev/null || return
+    sha="$(git rev-parse --short HEAD 2>/dev/null || echo n/a)"
+    entry="- $(date +%Y-%m-%d) | $sha | session $2 | $(printf '%s' "$3" | tr '\n' ' ')"
+    { echo "$entry"; grep '^- ' "$target/session_log.md" 2>/dev/null | head -9; } > "$target/session_log.md.new" &&
+        mv "$target/session_log.md.new" "$target/session_log.md" &&
+        echo "LOGGED: $entry"
 }
 
 # Claude Code's per-project folder: the repo path with every character
@@ -418,6 +435,7 @@ audit() {
 case "$mode" in
     digest) digest ;;
     save) save ;;
+    log) log_entry "$@" ;;
     audit) audit ;;
     homes) cat "$here/../references/homes.md" 2>/dev/null ;;
     *) load ;;
