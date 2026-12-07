@@ -50,11 +50,6 @@ claude plugin marketplace add aahlijia/context-kit
 claude plugin install context-kit@context-kit --scope user
 ```
 
-Coming from session-memory? Remove it first, or both plugins print a
-digest at session start:
-`claude plugin uninstall session-memory@session-memory`. Your existing
-`.memories/` folders work as they are.
-
 Install it as a plugin, not by copying files into `~/.claude/commands/`.
 The skills and the hook call the bundled scripts through
 `${CLAUDE_PLUGIN_ROOT}`, which only exists for plugins.

@@ -88,7 +88,7 @@ where a fact goes.
 
 ### One plugin for the whole loop
 
-This started as session-memory, which did `/save`, `/load` and the
+This started as a plugin that only did `/save`, `/load` and the
 digest. That covers what happens inside a session. The talks describe
 a loop: set the repo up, work, remember, then learn from the record.
 Setup and dreaming only work if they agree with memory about where
@@ -404,7 +404,6 @@ commit by accident.
   so `/save` suggests `CLAUDE.md` edits for anything missing.
 - **ECC session files**: folded in by `/load`'s bootstrap, and left in
   place for `/resume-session`.
-- **session-memory**: the same `.memories/` files. Nothing to convert.
 
 ## Install
 
