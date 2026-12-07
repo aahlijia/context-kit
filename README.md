@@ -1,4 +1,4 @@
-<h1>
+<h1 align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="assets/logo/dark/logo.svg">
     <img alt="context-kit" src="assets/logo/light/logo.svg" width="420">
