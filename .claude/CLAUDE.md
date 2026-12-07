@@ -21,9 +21,12 @@ the user accepts or rejects. Usage is in `README.md`, the reasoning in
   `/dream`
 - `tests/`: pytest for both scripts
 - `transcripts/`: the source talks, ignored by git
+- `.github/workflows/ci.yml`: tests, the Python 3.9 run, lint and plugin
+  validation on macOS, for every push to main and every PR
 - `.github/ISSUE_TEMPLATE/`: the bug and feature issue forms
 - `assets/logo/`: the logo, marks and icons, light and dark
-- `LICENSE` (MIT), `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`
+- `LICENSE` (MIT), `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, `SECURITY.md`,
+  `.github/PULL_REQUEST_TEMPLATE.md`
 
 ## Commands
 
