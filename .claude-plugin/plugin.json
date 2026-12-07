@@ -7,11 +7,17 @@
   },
   "license": "MIT",
   "keywords": [
+    "claude-code",
+    "claude-md",
+    "project-memory",
+    "context-engineering",
     "memory",
     "session",
     "context",
     "setup",
     "dreaming",
     "skills"
-  ]
+  ],
+  "homepage": "https://github.com/aahlijia/context-kit",
+  "repository": "https://github.com/aahlijia/context-kit"
 }
