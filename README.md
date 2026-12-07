@@ -43,10 +43,10 @@ another plugin already uses one.
 
 ## Install
 
-Clone this repo, then point Claude Code at the clone:
+Add this repo as a plugin marketplace, then install from it:
 
 ```sh
-claude plugin marketplace add /path/to/context-kit
+claude plugin marketplace add aahlijia/context-kit
 claude plugin install context-kit@context-kit --scope user
 ```
 
@@ -65,7 +65,6 @@ one that ships with macOS is enough). Nothing to `pip install`.
 **Updating later:**
 
 ```sh
-git -C /path/to/context-kit pull
 claude plugin marketplace update context-kit
 ```
 
@@ -283,6 +282,7 @@ context-kit/
 │   └── migrate-from-serena.md        # read only when a migration is needed
 ├── tests/                            # pytest, for both scripts
 ├── DESIGN.md
+├── LICENSE
 └── README.md
 ```
 
@@ -327,3 +327,7 @@ The tests run `memory-context.sh` under stock `/bin/bash` in temporary
 git repos, and run `dream_digest.py` against transcripts built in code.
 Try a change without installing it:
 `claude --plugin-dir /path/to/context-kit`.
+
+## License
+
+MIT. See [LICENSE](LICENSE).
