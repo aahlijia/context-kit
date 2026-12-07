@@ -72,12 +72,13 @@ def script_env(repo: Path) -> dict[str, str]:
     return env
 
 
-def run(repo: Path, *args: str) -> str:
+def run(repo: Path, *args: str, stdin: str = "") -> str:
     """Run the script in repo with an empty HOME and return stdout."""
     result = subprocess.run(
         ["/bin/bash", str(SCRIPT), *args],
         cwd=repo,
         env=script_env(repo),
+        input=stdin,
         capture_output=True,
         text=True,
         check=True,
@@ -338,6 +339,57 @@ def test_log_without_a_summary_writes_nothing(repo: Path) -> None:
     out = run(repo, "log", "s1")
 
     assert out.startswith("log: usage")
+    assert not (repo / ".memories").exists()
+
+
+def memory(repo: Path, name: str) -> str:
+    """The text of one file in the repo's .memories folder."""
+    return (repo / ".memories" / name).read_text()
+
+
+def test_write_replaces_a_memory_with_stdin(repo: Path) -> None:
+    write_memory(repo, "current_state.md", "# old\n")
+
+    out = run(repo, "write", "current_state", stdin=STATE)
+
+    assert memory(repo, "current_state.md") == STATE
+    assert "WROTE: " in out
+
+
+def test_write_with_no_input_keeps_the_file(repo: Path) -> None:
+    write_memory(repo, "current_state.md", STATE)
+
+    out = run(repo, "write", "current_state")
+
+    assert memory(repo, "current_state.md") == STATE
+    assert out.startswith("write: no input")
+
+
+def test_append_adds_stdin_to_the_end(repo: Path) -> None:
+    write_memory(repo, "gotchas.md", "# Gotchas\n- **A**: x\n")
+
+    out = run(repo, "append", "gotchas", stdin="- **B**: y\n")
+
+    assert memory(repo, "gotchas.md") == "# Gotchas\n- **A**: x\n- **B**: y\n"
+    assert "APPENDED: " in out
+
+
+def test_append_on_a_first_save_creates_the_memory_folder(
+    repo: Path,
+) -> None:
+    run(repo, "append", "decisions", stdin="# Decisions\n")
+
+    assert memory(repo, "decisions.md") == "# Decisions\n"
+
+
+@pytest.mark.parametrize("name", ["../x", "a/b", "x.md", ""])
+def test_write_refuses_a_name_that_is_not_a_plain_word(
+    repo: Path, name: str
+) -> None:
+    out = run(repo, "write", name, stdin="text\n")
+
+    assert out.startswith("write: usage")
+    assert not (repo / "x.md").exists()
     assert not (repo / ".memories").exists()
 
 
@@ -700,6 +752,42 @@ def test_log_in_a_worktree_writes_the_main_checkouts_session_log(
     assert session_log(repo)[0].endswith("| from the branch")
     assert session_log(repo)[1].startswith("- 2026-12-01 | abc1234 |")
     assert not (tree / ".memories" / "session_log.md").exists()
+
+
+def test_write_in_a_worktree_puts_current_state_in_the_main_checkout(
+    repo: Path,
+) -> None:
+    commit_memory(repo, "gotchas.md", "- **Trap**: fix\n")
+    tree = add_worktree(repo)
+
+    run(tree, "write", "current_state", stdin=STATE)
+
+    assert memory(repo, "current_state.md") == STATE
+    assert not (tree / ".memories" / "current_state.md").exists()
+
+
+def test_append_in_a_worktree_writes_its_own_checked_out_memory(
+    repo: Path,
+) -> None:
+    commit_memory(repo, "gotchas.md", "- **Trap**: fix\n")
+    tree = add_worktree(repo)
+
+    run(tree, "append", "gotchas", stdin="- **New**: fix\n")
+
+    assert memory(tree, "gotchas.md") == "- **Trap**: fix\n- **New**: fix\n"
+    assert memory(repo, "gotchas.md") == "- **Trap**: fix\n"
+
+
+def test_append_in_a_worktree_with_no_memory_checked_out_writes_main(
+    repo: Path,
+) -> None:
+    write_memory(repo, "gotchas.md", "- **Trap**: fix\n")
+    tree = add_worktree(repo)
+
+    run(tree, "append", "gotchas", stdin="- **New**: fix\n")
+
+    assert memory(repo, "gotchas.md") == "- **Trap**: fix\n- **New**: fix\n"
+    assert not (tree / ".memories").exists()
 
 
 def test_save_in_a_worktree_names_the_folder_state_is_kept_in(

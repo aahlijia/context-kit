@@ -2,13 +2,16 @@
 # Gather project-memory context in one pass, so /load, /save and the
 # SessionStart hook never spend model round trips on ls/cat/git.
 #
-# Usage: memory-context.sh digest [--nudge]|load|save|log ID SUMMARY|audit|homes
+# Usage: memory-context.sh digest [--nudge]|load|save|log ID SUMMARY|
+#        write NAME|append NAME|audit|homes
 #   digest  short brief for the SessionStart hook (silent when no memory);
 #           --nudge adds one line when sessions have piled up since /dream
 #   load    metadata plus the core memories, for /load
 #   save    metadata, git state and the current_state /save rewrites
 #   log     put "- DATE | HEAD | session ID | SUMMARY" first in session_log,
 #           keeping the newest 10
+#   write   replace .memories/NAME.md with stdin
+#   append  add stdin to the end of .memories/NAME.md
 #   audit   where this repo's context lives today, for /setup
 #   homes   the table of which kind of fact lives where
 #
@@ -278,6 +281,43 @@ log_entry() {
         echo "LOGGED: $entry"
 }
 
+# /save writes through here because a shell redirection (cat > file) needs
+# approval outside auto mode, while a heredoc into this script matches the
+# skill's allowed-tools. current_state lives where log_entry writes.
+memory_file() {
+    case "$1" in
+        current_state) echo "${main:-$repo}/.memories/$1.md" ;;
+        *) if [ -n "$dir" ] && [ "$legacy" -eq 0 ]; then
+               echo "$dir/$1.md"
+           else
+               echo "$repo/.memories/$1.md"
+           fi ;;
+    esac
+}
+
+# Mode is write (replace) or append. Empty input changes nothing, so a
+# call without its heredoc can't wipe a memory.
+write_memory() {
+    case "${2:-}" in
+        '' | *[!A-Za-z0-9_-]*)
+            echo "$1: usage: memory-context.sh $1 NAME <<'EOF' (NAME like gotchas, no .md)"
+            return ;;
+    esac
+    file="$(memory_file "$2")"
+    mkdir -p "$(dirname "$file")" 2>/dev/null || return
+    cat > "$file.new" 2>/dev/null
+    if [ ! -s "$file.new" ]; then
+        rm -f "$file.new"
+        echo "$1: no input, $file left as it was"
+        return
+    fi
+    if [ "$1" = write ]; then
+        mv "$file.new" "$file" && echo "WROTE: $file"
+    else
+        cat "$file.new" >> "$file" && rm -f "$file.new" && echo "APPENDED: $file"
+    fi
+}
+
 # Claude Code's per-project folder: the repo path with every character
 # that isn't a letter or digit replaced by a dash.
 project_dir() {
@@ -466,6 +506,7 @@ case "$mode" in
     digest) digest ;;
     save) save ;;
     log) log_entry "$@" ;;
+    write | append) write_memory "$@" ;;
     audit) audit ;;
     homes) cat "$here/../references/homes.md" 2>/dev/null ;;
     *) load ;;

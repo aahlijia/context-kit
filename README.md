@@ -268,7 +268,7 @@ digest adds one line once ten sessions are newer than the last dream.
 | Session start, repo with memory | ~300-400 digest | 0 |
 | Session start, repo without memory | 0 | 0 |
 | `/load` | ~1.7k (prompt plus injected memory) | 0, plus extra reads for a topic or `--full` |
-| `/save` | ~2.3k (prompt plus injected state and git summary) | 0 reads, a few heredoc writes |
+| `/save` | ~2.3k (prompt plus injected state and git summary) | 0 reads, a few writes through the script |
 
 `/setup` and `/dream` only cost something when you run them, and their
 descriptions aren't loaded into context. On Sonnet, proposing moves for

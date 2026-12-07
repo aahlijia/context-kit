@@ -307,7 +307,10 @@ read of `decisions`. `--full` reads the rest.
 **`/save`.** Git state, a `diff --stat` of commits since the last save,
 decision headings, the gotcha count and `current_state` are injected
 the same way. `current_state` is rewritten, `decisions` and `gotchas`
-are appended, so a normal save does zero reads. The model never sees
+are appended, so a normal save does zero reads. Those writes go
+through the script too, as heredocs fed into it. A plain `cat > file`
+stops for approval outside auto mode even with the skill's allowed-tools,
+and a call into the script doesn't. The model never sees
 `session_log`: `log` puts the new entry on top and keeps ten. Copying
 the log back out by hand cost up to 1,600 output tokens a save. Past 40
 decisions the script prints a `FOLD:` line, since the rule alone in the

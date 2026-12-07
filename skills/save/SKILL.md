@@ -39,18 +39,18 @@ Memories live in `<repo>/.memories/<name>.md`:
 
 **A `STATE:` line above** means this session is in a linked git
 worktree. git ignores `current_state` and `session_log`, so a copy
-written here would be deleted with the worktree. Write `current_state`
-in the `STATE` folder (`mkdir -p` it first if it is missing); the `log`
-call below already writes `session_log` there. Every worktree of the
-repo shares them. Keep the in-flight items the copy above holds for
+written here would be deleted with the worktree. The `write` and `log`
+calls below already put both in the `STATE` folder. Every worktree of
+the repo shares them. Keep the in-flight items the copy above holds for
 other branches, and name this branch on the ones you add. Everything
 else goes in this worktree's `.memories/` as usual and is committed on
 its branch.
 
 **A `MEMORY:` line naming the main checkout** means a linked worktree
 with no memory checked out (git ignores `.memories/`, or none is
-committed). Write every memory in that folder, not here, and keep the
-other branches' in-flight items as above.
+committed). The `write` and `append` calls below already write every
+memory in that folder. Keep the other branches' in-flight items as
+above.
 
 **Not here:** overview, layout, build/test commands, conventions, and
 "definition of done". Those belong in the repo's `CLAUDE.md`, which
@@ -77,8 +77,20 @@ Anything claimed as done should show up there.
 
 ### 3. Write
 
+Run every script call below as its own Bash call. Joined to another
+command, it no longer matches this skill's allowed-tools and stops for
+approval.
+
 - **`current_state`**: rewrite it from the copy above (under ~60
-  lines) with a Bash heredoc (`cat > … <<'EOF'`), no Read first:
+  lines) through the script, no Read first:
+
+  ```bash
+  "${CLAUDE_PLUGIN_ROOT}/scripts/memory-context.sh" write current_state <<'EOF'
+  ...
+  EOF
+  ```
+
+  The file it writes:
 
   ```markdown
   # Current State
@@ -101,8 +113,8 @@ Anything claimed as done should show up there.
 - **`decisions`**: only real choices between options that a future
   session could second-guess, not routine implementation. Check the
   headings above for duplicates. Append new entries at the end, oldest
-  first, with a Bash heredoc (`cat >> … <<'EOF'`), so the file doesn't
-  have to be read:
+  first, with `"${CLAUDE_PLUGIN_ROOT}/scripts/memory-context.sh" append
+  decisions <<'EOF'`, so the file doesn't have to be read:
 
   ```markdown
   ### YYYY-MM-DD: <decision in one line>
