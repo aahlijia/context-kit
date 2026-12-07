@@ -1,0 +1,25 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    # macOS: memory-context.sh targets the stock /bin/bash 3.2 and Python 3.9 there.
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10
+      - name: Test
+        run: uv run pytest -q
+      - name: Test dream_digest.py on the system Python
+        run: uv run --isolated --no-project --python /usr/bin/python3 --with pytest pytest -q -p no:cacheprovider tests/test_dream_digest.py
+      - name: Lint
+        run: uv run ruff check . && uv run ruff format --check .
+      - name: Validate the plugin
+        run: npm install -g @anthropic-ai/claude-code && claude plugin validate . --strict
