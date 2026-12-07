@@ -9,8 +9,10 @@ stale gets dropped.
 1. **Read every file** under `.serena/memories/`, subdirectories
    included.
 
-2. **Create `.memories/`** with a `.gitignore` holding
-   `current_state.md` and `session_log.md`.
+2. **Write every memory with the script**, `memory-context.sh write
+   NAME`, as in the save skill. The first write creates `.memories/`
+   and its `.gitignore` (holding `current_state.md` and
+   `session_log.md`).
 
 3. **Carry over the state memories.**
    - `current_state` → copy, then update it in the normal save.

@@ -382,6 +382,39 @@ def test_append_on_a_first_save_creates_the_memory_folder(
     assert memory(repo, "decisions.md") == "# Decisions\n"
 
 
+def test_a_first_save_ignores_current_state_and_session_log(
+    repo: Path,
+) -> None:
+    run(repo, "write", "current_state", stdin=STATE)
+
+    ignored = memory(repo, ".gitignore").splitlines()
+    assert ignored == ["current_state.md", "session_log.md"]
+
+
+def test_a_first_log_also_ignores_current_state_and_session_log(
+    repo: Path,
+) -> None:
+    run(repo, "log", "s1", "first")
+
+    assert "session_log.md" in memory(repo, ".gitignore")
+
+
+def test_write_leaves_an_existing_memory_folder_unignored(repo: Path) -> None:
+    write_memory(repo, "decisions.md", "# Decisions\n")
+
+    run(repo, "write", "current_state", stdin=STATE)
+
+    assert not (repo / ".memories" / ".gitignore").exists()
+
+
+def test_write_reports_the_line_count_before_and_after(repo: Path) -> None:
+    write_memory(repo, "decisions.md", "# Decisions\n- a\n- b\n")
+
+    out = run(repo, "write", "decisions", stdin="# Decisions\n- a\n")
+
+    assert "(3 -> 2 lines)" in out
+
+
 @pytest.mark.parametrize("name", ["../x", "a/b", "x.md", ""])
 def test_write_refuses_a_name_that_is_not_a_plain_word(
     repo: Path, name: str

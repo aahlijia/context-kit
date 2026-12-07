@@ -64,9 +64,10 @@ memory) or anything dekko can derive (signatures, call graphs).
 - **`STATUS: migrate`** → Read
   `${CLAUDE_PLUGIN_ROOT}/references/migrate-from-serena.md` and follow
   it first, then continue here.
-- **`STATUS: first save`** → create `.memories/` with a `.gitignore`
-  holding `current_state.md` and `session_log.md`. Write only the
-  memories this session has real content for. Don't pad.
+- **`STATUS: first save`** → the first `write` or `append` creates
+  `.memories/` and its `.gitignore` (holding `current_state.md` and
+  `session_log.md`). Write only the memories this session has real
+  content for. Don't pad.
 
 ### 2. Review the session
 
@@ -80,6 +81,12 @@ Anything claimed as done should show up there.
 Run every script call below as its own Bash call. Joined to another
 command, it no longer matches this skill's allowed-tools and stops for
 approval.
+
+Every memory change goes through the script, never Edit or Write: those
+stop for approval outside auto mode. To change lines inside a file,
+Read it, then send the whole new file with `write NAME`. Check the
+`(old -> new lines)` count it prints: a drop you didn't mean is a lost
+entry, so write the file again from your Read.
 
 - **`current_state`**: rewrite it from the copy above (under ~60
   lines) through the script, no Read first:
@@ -122,15 +129,20 @@ approval.
   - **Rejected:** <alternatives and why>, if any were discussed
   ```
 
-  If a new decision reverses an old heading, Read the file and append
-  `**Superseded YYYY-MM-DD:** <what replaced it>` to the old entry.
-  **A `FOLD:` line above** means the file is past 40 entries: Read it
-  and fold the oldest into an `## Earlier decisions (summary)` paragraph
-  at the top, keeping dates, until 40 headings are left.
+  If a new decision reverses an old heading, add
+  `**Superseded YYYY-MM-DD:** <what replaced it>` to the old entry with
+  a whole-file `write decisions`. **A `FOLD:` line above** means the
+  file is past 40 entries: fold the oldest into an `## Earlier decisions
+  (summary)` paragraph at the top, keeping dates, until 40 headings are
+  left, in the same kind of write. Do both in one write when both apply.
 
 - **`gotchas`**: append one bullet per new trap (symptom plus fix) the
   same way. Read the file only to remove a gotcha this session proved
-  obsolete, or when the count is past ~30 and needs consolidating.
+  obsolete, or when the count is past ~30 and needs consolidating, then
+  `write gotchas` the whole file.
+
+- **`<topic>`**: `write <topic>` with the whole file, after a Read when
+  it already exists.
 
 - **`session_log`**: don't write it yourself. Run this last, with a
   one-line summary in single quotes (with the user's note if given, and

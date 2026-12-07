@@ -273,12 +273,20 @@ log_entry() {
         return
     fi
     target="${main:-$repo}/.memories"
-    mkdir -p "$target" 2>/dev/null || return
+    memory_folder "$target" || return
     sha="$(git rev-parse --short HEAD 2>/dev/null || echo n/a)"
     entry="- $(date +%Y-%m-%d) | $sha | session $2 | $(printf '%s' "$3" | tr '\n' ' ')"
     { echo "$entry"; grep '^- ' "$target/session_log.md" 2>/dev/null | head -9; } > "$target/session_log.md.new" &&
         mv "$target/session_log.md.new" "$target/session_log.md" &&
         echo "LOGGED: $entry"
+}
+
+# Makes a memory folder. A new one gets the .gitignore a first save
+# needs, so /save never has to write it with Edit.
+memory_folder() {
+    [ -d "$1" ] && return
+    mkdir -p "$1" 2>/dev/null || return
+    printf 'current_state.md\nsession_log.md\n' > "$1/.gitignore"
 }
 
 # /save writes through here because a shell redirection (cat > file) needs
@@ -304,7 +312,7 @@ write_memory() {
             return ;;
     esac
     file="$(memory_file "$2")"
-    mkdir -p "$(dirname "$file")" 2>/dev/null || return
+    memory_folder "$(dirname "$file")" || return
     cat > "$file.new" 2>/dev/null
     if [ ! -s "$file.new" ]; then
         rm -f "$file.new"
@@ -312,7 +320,10 @@ write_memory() {
         return
     fi
     if [ "$1" = write ]; then
-        mv "$file.new" "$file" && echo "WROTE: $file"
+        # The counts let a whole-file rewrite show a lost entry.
+        before="$(cat "$file" 2>/dev/null | wc -l | tr -d ' ')"
+        after="$(wc -l < "$file.new" | tr -d ' ')"
+        mv "$file.new" "$file" && echo "WROTE: $file ($before -> $after lines)"
     else
         cat "$file.new" >> "$file" && rm -f "$file.new" && echo "APPENDED: $file"
     fi
