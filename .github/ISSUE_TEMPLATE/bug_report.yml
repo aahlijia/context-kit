@@ -1,0 +1,60 @@
+name: Bug report
+description: Something in context-kit did the wrong thing.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Transcripts, memory files and `CLAUDE.md` can hold secrets and file paths. Paste only the lines that show the problem.
+  - type: dropdown
+    id: part
+    attributes:
+      label: Which part?
+      options:
+        - /setup
+        - /save
+        - /load
+        - /dream
+        - Session-start digest
+        - Something else
+    validations:
+      required: true
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: What you ran, and what it did.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: The commands, or a small repo that shows it.
+  - type: textarea
+    id: output
+    attributes:
+      label: Output
+      description: Error messages or the lines of output that matter.
+      render: shell
+  - type: input
+    id: version
+    attributes:
+      label: context-kit version
+      placeholder: "3.3.0"
+  - type: input
+    id: claude-version
+    attributes:
+      label: Claude Code version
+      description: From `claude --version`.
+  - type: input
+    id: system
+    attributes:
+      label: OS, bash and Python versions
+      placeholder: "macOS 15, bash 3.2, Python 3.9"

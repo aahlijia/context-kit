@@ -323,6 +323,9 @@ git repos, and run `dream_digest.py` against transcripts built in code.
 Try a change without installing it:
 `claude --plugin-dir /path/to/context-kit`.
 
+Bug reports and pull requests are welcome. Start with
+[CONTRIBUTING.md](CONTRIBUTING.md).
+
 ## License
 
 MIT. See [LICENSE](LICENSE).
