@@ -5,6 +5,15 @@
   </picture>
 </h1>
 
+<p align="center">Project memory and a lean CLAUDE.md for Claude Code.</p>
+
+<p align="center">
+  <a href="https://github.com/aahlijia/context-kit/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/aahlijia/context-kit/actions/workflows/ci.yml/badge.svg"></a>
+  <a href="https://github.com/aahlijia/context-kit/releases"><img alt="Latest release" src="https://img.shields.io/github/v/release/aahlijia/context-kit?include_prereleases"></a>
+  <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/github/license/aahlijia/context-kit"></a>
+  <a href="https://code.claude.com/docs/en/plugins"><img alt="Claude Code plugin" src="https://img.shields.io/badge/Claude%20Code-plugin-bf8700"></a>
+</p>
+
 Claude Code is smart on day one and knows nothing about your repo. The
 gap closes when somebody writes down what it keeps getting wrong.
 context-kit is a Claude Code plugin that does the writing down, and
@@ -24,27 +33,23 @@ It does three jobs:
 Everything it knows lives in your repo as markdown, in git. No server,
 no database, no MCP. The reasoning is in [DESIGN.md](DESIGN.md).
 
-## The loop
+## What it looks like
+
+Every session starts with a digest like this in Claude's context,
+before you type anything:
 
 ```
-/setup  ->  work as usual  ->  /save         in the session
-               ^                 |
-     changes you accepted  <-  /dream        later, from the transcripts
+[context-kit] Project memory for this repo is in .memories/
+Last /save: 2026-12-04 (3 commits since last save).
+In flight:
+- Checkout moved to the new payments client. Refunds still use the old one.
+Next steps:
+1. Port refunds, then delete the old client.
+2. Add the webhook retry test that keeps getting skipped.
+Blockers / open questions:
+- Staging webhooks return 401 until the new secret is deployed.
+/load adds gotchas, commits since the last save, and decisions by topic.
 ```
-
-| Situation | Run |
-|---|---|
-| First time in a repo | `/context-kit:setup` |
-| Starting a session | nothing (the digest is automatic), or `/load` for the full brief |
-| Starting on one specific area | `/load <topic>` |
-| Want every memory | `/load --full` |
-| Wrapping up a session | `/save` or `/save <note>` |
-| Sessions have piled up, or the same mistake keeps happening | `/context-kit:dream` |
-| Coming back to proposals you left open | `/context-kit:dream review` |
-| Need the full conversation behind a save | `claude --resume <session ID from session_log>` |
-
-The short names (`/setup`, `/dream`, `/save`, `/load`) work too, unless
-another plugin already uses one.
 
 ## Install
 
@@ -67,6 +72,28 @@ one that ships with macOS is enough). Nothing to `pip install`.
 ```sh
 claude plugin marketplace update context-kit
 ```
+
+## The loop
+
+```
+/setup  ->  work as usual  ->  /save         in the session
+               ^                 |
+     changes you accepted  <-  /dream        later, from the transcripts
+```
+
+| Situation | Run |
+|---|---|
+| First time in a repo | `/context-kit:setup` |
+| Starting a session | nothing (the digest is automatic), or `/load` for the full brief |
+| Starting on one specific area | `/load <topic>` |
+| Want every memory | `/load --full` |
+| Wrapping up a session | `/save` or `/save <note>` |
+| Sessions have piled up, or the same mistake keeps happening | `/context-kit:dream` |
+| Coming back to proposals you left open | `/context-kit:dream review` |
+| Need the full conversation behind a save | `claude --resume <session ID from session_log>` |
+
+The short names (`/setup`, `/dream`, `/save`, `/load`) work too, unless
+another plugin already uses one.
 
 ## `/setup`: one home per fact
 
@@ -331,6 +358,9 @@ Try a change without installing it:
 
 Bug reports and pull requests are welcome. Start with
 [CONTRIBUTING.md](CONTRIBUTING.md).
+
+If context-kit saves you from telling Claude the same thing twice, a
+star helps other people find it.
 
 ## License
 
