@@ -23,3 +23,18 @@ jobs:
         run: uv run ruff check . && uv run ruff format --check .
       - name: Validate the plugin
         run: npm install -g @anthropic-ai/claude-code && claude plugin validate . --strict
+
+  linux:
+    # macOS runners can queue past GitHub's 15-minute limit; this job still
+    # reports. memory-context.sh tests stay on macOS, where its bash and BSD
+    # tools are the target.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2  # no major-version tag is published
+      - name: Test dream_digest.py
+        run: uv run pytest -q tests/test_dream_digest.py
+      - name: Lint
+        run: uv run ruff check . && uv run ruff format --check .
+      - name: Validate the plugin
+        run: npm install -g @anthropic-ai/claude-code && claude plugin validate . --strict
