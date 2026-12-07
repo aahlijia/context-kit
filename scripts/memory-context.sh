@@ -60,6 +60,13 @@ fi
 state_dir="$dir"
 if [ -n "$main" ] && [ "$legacy" -eq 0 ]; then state_dir="$main/.memories"; fi
 
+# A worktree with no memory checked out (git ignores .memories/, or nothing
+# is committed yet) reads and writes every memory in the main checkout.
+shared=""
+if [ -n "$main" ] && [ "$dir" = "$main/.memories" ]; then
+    shared=" (main checkout: none is checked out in this worktree, so read and write every memory there)"
+fi
+
 # Top session_log entry: "- DATE | SHA | session ID | summary".
 # Every awk over a file the model or user wrote runs with LC_ALL=C: under a
 # UTF-8 locale macOS awk dies on an invalid byte. The markers are ASCII.
@@ -141,7 +148,7 @@ header() {
     elif [ "$legacy" -eq 1 ]; then
         echo "MEMORY: $dir (legacy Serena, read-only until /save migrates it)"
     else
-        echo "MEMORY: $dir"
+        echo "MEMORY: $dir$shared"
     fi
     if [ -n "$state_dir" ] && [ "$state_dir" != "$dir" ]; then
         echo "STATE: $state_dir (linked worktree: current_state.md and session_log.md are kept in the main checkout)"
@@ -173,6 +180,7 @@ digest() {
     [ -z "$dir" ] && exit 0
     state="$state_dir/current_state.md"
     echo "[context-kit] Project memory for this repo is in ${dir#"$repo"/}/"
+    [ -n "$shared" ] && echo "That is the main checkout's: none is checked out in this worktree."
     echo "Last /save: ${last_date:-never} ($(freshness))."
     inflight="$(section "$state" "In flight" | head -6 | clip)"
     next="$(section "$state" "Next steps" | head -8 | clip)"

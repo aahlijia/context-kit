@@ -648,6 +648,36 @@ def test_a_worktree_with_no_committed_memory_uses_the_main_checkouts(
     assert "In flight:\n- wiring the parser\n" in run(tree, "digest")
 
 
+def test_digest_says_a_worktree_with_no_memory_uses_the_main_checkouts(
+    repo: Path,
+) -> None:
+    write_memory(repo, "current_state.md", STATE)
+    tree = add_worktree(repo)
+
+    assert "none is checked out in this worktree" in run(tree, "digest")
+
+
+def test_save_says_a_worktree_with_no_memory_writes_to_the_main_checkout(
+    repo: Path,
+) -> None:
+    write_memory(repo, "decisions.md", "### 2026-12-01: one\n")
+    tree = add_worktree(repo)
+
+    out = run(tree, "save")
+
+    assert f"MEMORY: {repo.resolve()}/.memories (main checkout: none is" in out
+    assert "STATE:" not in out
+
+
+def test_a_worktree_with_committed_memory_has_no_main_checkout_note(
+    repo: Path,
+) -> None:
+    commit_memory(repo, "gotchas.md", "- **Trap**: fix\n")
+    tree = add_worktree(repo)
+
+    assert "none is checked out" not in run(tree, "save")
+
+
 def test_load_in_a_worktree_shows_the_main_checkouts_state(
     repo: Path,
 ) -> None:

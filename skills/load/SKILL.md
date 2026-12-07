@@ -37,7 +37,9 @@ by line range (`sed -n`), never the whole file. Don't re-read any of it, and don
    **A `STATE:` line** → this is a linked git worktree, and
    `current_state` and `session_log` are the main checkout's, shared by
    every worktree. Say so in one line of the brief: an item there may
-   belong to another branch.
+   belong to another branch. **A `MEMORY:` line naming the main
+   checkout** → the same, and the decisions and gotchas are the main
+   checkout's too: none is checked out in this worktree.
 2. **Legacy Serena folder** → read from it as-is. Don't write anything.
    Note in the brief that the next `/save` migrates it to `.memories/`.
    If `current_state` is missing there, also Read `project_overview.md`

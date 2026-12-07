@@ -47,6 +47,11 @@ other branches, and name this branch on the ones you add. Everything
 else goes in this worktree's `.memories/` as usual and is committed on
 its branch.
 
+**A `MEMORY:` line naming the main checkout** means a linked worktree
+with no memory checked out (git ignores `.memories/`, or none is
+committed). Write every memory in that folder, not here, and keep the
+other branches' in-flight items as above.
+
 **Not here:** overview, layout, build/test commands, conventions, and
 "definition of done". Those belong in the repo's `CLAUDE.md`, which
 Claude Code loads on its own. Also not here: user preferences (native
