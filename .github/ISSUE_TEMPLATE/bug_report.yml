@@ -47,7 +47,7 @@ body:
     id: version
     attributes:
       label: context-kit version
-      placeholder: "3.3.0"
+      placeholder: "0.1.0"
   - type: input
     id: claude-version
     attributes:
