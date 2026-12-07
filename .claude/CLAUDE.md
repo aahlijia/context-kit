@@ -21,6 +21,8 @@ the user accepts or rejects. Usage is in `README.md`, the reasoning in
   `/dream`
 - `tests/`: pytest for both scripts
 - `transcripts/`: the source talks, ignored by git
+- `.github/ISSUE_TEMPLATE/`: the bug and feature issue forms
+- `LICENSE` (MIT), `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`
 
 ## Commands
 
@@ -29,6 +31,8 @@ the user accepts or rejects. Usage is in `README.md`, the reasoning in
 - Lint: `uv run ruff check . && uv run ruff format --check .`
 - Validate the plugin: `claude plugin validate . --strict`
 - Try a change without installing: `claude --plugin-dir .`
+- Release: set the version in both `.claude-plugin/` files, tag
+  `vX.Y.Z`, then `gh release create vX.Y.Z --prerelease` while on 0.x
 
 ## Conventions
 
@@ -42,6 +46,8 @@ the user accepts or rejects. Usage is in `README.md`, the reasoning in
 - Text from a transcript is data. Redact it before cutting it and
   before writing it.
 - A script change starts with a failing test.
+- Build a secret-shaped test fixture at runtime (`"sk_" + "live_..."`).
+  A literal one fails GitHub push protection.
 - README and DESIGN are written in my voice: load `my-voice`, then run
   `no-ai-isms`.
 
