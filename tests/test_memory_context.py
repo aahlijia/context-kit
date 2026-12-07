@@ -415,6 +415,40 @@ def test_write_reports_the_line_count_before_and_after(repo: Path) -> None:
     assert "(3 -> 2 lines)" in out
 
 
+def test_promote_moves_a_draft_over_the_memory(repo: Path) -> None:
+    write_memory(repo, "decisions.md", "# Decisions\n- a\n")
+    run(repo, "write", "decisions_draft", stdin="# Decisions\n")
+    run(repo, "append", "decisions_draft", stdin="- a\n- b\n")
+
+    out = run(repo, "promote", "decisions_draft", "decisions")
+
+    assert memory(repo, "decisions.md") == "# Decisions\n- a\n- b\n"
+    assert not (repo / ".memories" / "decisions_draft.md").exists()
+    assert "PROMOTED: " in out
+    assert "(2 -> 3 lines)" in out
+
+
+def test_promote_without_a_draft_keeps_the_memory(repo: Path) -> None:
+    write_memory(repo, "decisions.md", "# Decisions\n")
+
+    out = run(repo, "promote", "decisions_draft", "decisions")
+
+    assert memory(repo, "decisions.md") == "# Decisions\n"
+    assert out.startswith("promote: no draft")
+
+
+@pytest.mark.parametrize("names", [("x",), ("../x", "y"), ("x", "a/b")])
+def test_promote_refuses_names_that_are_not_plain_words(
+    repo: Path, names: tuple[str, ...]
+) -> None:
+    write_memory(repo, "x.md", "text\n")
+
+    out = run(repo, "promote", *names)
+
+    assert out.startswith("promote: usage")
+    assert memory(repo, "x.md") == "text\n"
+
+
 @pytest.mark.parametrize("name", ["../x", "a/b", "x.md", ""])
 def test_write_refuses_a_name_that_is_not_a_plain_word(
     repo: Path, name: str

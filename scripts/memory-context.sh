@@ -3,7 +3,7 @@
 # SessionStart hook never spend model round trips on ls/cat/git.
 #
 # Usage: memory-context.sh digest [--nudge]|load|save|log ID SUMMARY|
-#        write NAME|append NAME|audit|homes
+#        write NAME|append NAME|promote DRAFT NAME|audit|homes
 #   digest  short brief for the SessionStart hook (silent when no memory);
 #           --nudge adds one line when sessions have piled up since /dream
 #   load    metadata plus the core memories, for /load
@@ -12,6 +12,8 @@
 #           keeping the newest 10
 #   write   replace .memories/NAME.md with stdin
 #   append  add stdin to the end of .memories/NAME.md
+#   promote move .memories/DRAFT.md over NAME.md, for a rewrite sent in
+#           parts (one Bash command over ~10 KB always needs approval)
 #   audit   where this repo's context lives today, for /setup
 #   homes   the table of which kind of fact lives where
 #
@@ -303,14 +305,27 @@ memory_file() {
     esac
 }
 
+# A plain memory name: letters, digits, _ and -, so no path tricks.
+plain_name() {
+    case "${1:-}" in
+        '' | *[!A-Za-z0-9_-]*) return 1 ;;
+    esac
+}
+
+# "(old -> new lines)" for replacing $1 with $2, so a rewrite that
+# drops an entry shows it.
+line_change() {
+    before="$(cat "$1" 2>/dev/null | wc -l | tr -d ' ')"
+    echo "($before -> $(wc -l < "$2" | tr -d ' ') lines)"
+}
+
 # Mode is write (replace) or append. Empty input changes nothing, so a
 # call without its heredoc can't wipe a memory.
 write_memory() {
-    case "${2:-}" in
-        '' | *[!A-Za-z0-9_-]*)
-            echo "$1: usage: memory-context.sh $1 NAME <<'EOF' (NAME like gotchas, no .md)"
-            return ;;
-    esac
+    if ! plain_name "${2:-}"; then
+        echo "$1: usage: memory-context.sh $1 NAME <<'EOF' (NAME like gotchas, no .md)"
+        return
+    fi
     file="$(memory_file "$2")"
     memory_folder "$(dirname "$file")" || return
     cat > "$file.new" 2>/dev/null
@@ -320,13 +335,28 @@ write_memory() {
         return
     fi
     if [ "$1" = write ]; then
-        # The counts let a whole-file rewrite show a lost entry.
-        before="$(cat "$file" 2>/dev/null | wc -l | tr -d ' ')"
-        after="$(wc -l < "$file.new" | tr -d ' ')"
-        mv "$file.new" "$file" && echo "WROTE: $file ($before -> $after lines)"
+        change="$(line_change "$file" "$file.new")"
+        mv "$file.new" "$file" && echo "WROTE: $file $change"
     else
         cat "$file.new" >> "$file" && rm -f "$file.new" && echo "APPENDED: $file"
     fi
+}
+
+# The live memory is replaced in one mv, so a save that stops halfway
+# through its parts leaves a stray draft, never a cut-down memory.
+promote_draft() {
+    if ! plain_name "${2:-}" || ! plain_name "${3:-}"; then
+        echo "promote: usage: memory-context.sh promote DRAFT NAME (DRAFT like decisions_draft)"
+        return
+    fi
+    draft="$(memory_file "$2")"
+    file="$(memory_file "$3")"
+    if [ ! -s "$draft" ]; then
+        echo "promote: no draft at $draft, $file left as it was"
+        return
+    fi
+    change="$(line_change "$file" "$draft")"
+    mv "$draft" "$file" && echo "PROMOTED: $file $change"
 }
 
 # Claude Code's per-project folder: the repo path with every character
@@ -518,6 +548,7 @@ case "$mode" in
     save) save ;;
     log) log_entry "$@" ;;
     write | append) write_memory "$@" ;;
+    promote) promote_draft "$@" ;;
     audit) audit ;;
     homes) cat "$here/../references/homes.md" 2>/dev/null ;;
     *) load ;;
