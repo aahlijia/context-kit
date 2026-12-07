@@ -53,6 +53,4 @@ One home per fact. Pick the home before writing anything down.
 - Guidance for one part of the tree: `.claude/rules/<name>.md` with `paths:`.
 - A repeatable procedure: `.claude/skills/<name>/SKILL.md`.
 - Must happen every time: a hook in `.claude/settings.json`.
-- Decisions and traps: `.memories/decisions.md`, `.memories/gotchas.md`. Grep there before assuming something is not recorded.
-- In-flight work: `.memories/current_state.md`, written by `/save`.
 - Personal preferences: native auto memory, never project state.

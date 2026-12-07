@@ -7,3 +7,6 @@ __pycache__/
 .pytest_cache/
 .ruff_cache/
 .superpowers/
+
+# Project memory: development notes, kept local.
+.memories/
