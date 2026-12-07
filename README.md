@@ -1,4 +1,9 @@
-# context-kit
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/logo/dark/logo.svg">
+    <img alt="context-kit" src="assets/logo/light/logo.svg" width="420">
+  </picture>
+</h1>
 
 Claude Code is smart on day one and knows nothing about your repo. The
 gap closes when somebody writes down what it keeps getting wrong.
@@ -276,6 +281,7 @@ context-kit/
 │   ├── homes.md                      # the table of homes, shared by /setup and /dream
 │   └── migrate-from-serena.md        # read only when a migration is needed
 ├── tests/                            # pytest, for both scripts
+├── assets/logo/                      # logo and marks, light and dark
 ├── DESIGN.md
 ├── LICENSE
 └── README.md

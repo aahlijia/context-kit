@@ -22,6 +22,7 @@ the user accepts or rejects. Usage is in `README.md`, the reasoning in
 - `tests/`: pytest for both scripts
 - `transcripts/`: the source talks, ignored by git
 - `.github/ISSUE_TEMPLATE/`: the bug and feature issue forms
+- `assets/logo/`: the logo, marks and icons, light and dark
 - `LICENSE` (MIT), `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`
 
 ## Commands
