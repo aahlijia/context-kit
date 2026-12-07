@@ -1,6 +1,6 @@
 {
   "name": "context-kit",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "description": "Set up a repo for Claude Code, keep its project memory, and learn from past sessions: /setup gives each kind of fact one home, /save and /load maintain .memories/, a SessionStart hook injects a short digest, and /dream turns recurring failures in past transcripts into proposals you review.",
   "author": {
     "name": "aahlijia"
