@@ -1413,7 +1413,9 @@ def collect(repo: Path, args: argparse.Namespace) -> int:
         f"{len(loaded) - len(sessions)} with no prompt "
         "and nothing gone wrong, "
         f"{unreadable} unreadable, "
-        f"{len(left)} older left for the next run",
+        f"{len(left)} older left for the next run, "
+        f"{sum(f.stem in waiting for f in files)} carried over "
+        "from the last run",
         *stats.summary(),
         *titled("FAILED IN 2+ SESSIONS:", shared(sessions, "failed", root)),
         *titled("DENIED IN 2+ SESSIONS:", shared(sessions, "denied", root)),

@@ -1288,6 +1288,20 @@ def test_sessions_over_the_limit_are_read_by_the_next_run(env: Env) -> None:
     assert "1. fix the parser\n" in env.digest("aaaaaaaa-0001")
 
 
+def test_the_index_counts_sessions_carried_over_from_the_backlog(
+    env: Env,
+) -> None:
+    one_session("aaaaaaaa-0001").write(env.sessions, age_days=3)
+    one_session("bbbbbbbb-0002").write(env.sessions, age_days=2)
+
+    first = env.collect("--max-sessions", "1")
+    assert dream_digest.main(["mark", "--repo", str(env.repo)]) == 0
+    second = env.collect("--max-sessions", "1")
+
+    assert "0 carried over from the last run" in first
+    assert "1 carried over from the last run" in second
+
+
 def test_a_session_left_for_later_is_read_only_once(env: Env) -> None:
     one_session("aaaaaaaa-0001").write(env.sessions, age_days=2)
     one_session("bbbbbbbb-0002").write(env.sessions, age_days=1)

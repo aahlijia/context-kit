@@ -105,7 +105,7 @@ Write the report to the `NEXT REPORT` path:
 # Dream report: YYYY-MM-DD
 
 Sessions analysed: N, since <SINCE>. Proposals: K.
-<"Left for the next run: L." and "Unreadable: U.", each only when above zero>
+<"Carried over from the last run: C.", "Left for the next run: L." and "Unreadable: U.", each only when above zero>
 
 ### 1. <Title> [pending]
 - **Target:** <file, and section if any>
