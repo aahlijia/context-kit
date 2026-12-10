@@ -365,6 +365,64 @@ def test_hooks_send_the_short_digest_after_resume_and_compact() -> None:
     assert any("clear" in m and "--short" not in commands[m] for m in commands)
 
 
+# --- Memory that git holds but nobody committed -----------------------
+
+
+def tracked_gotchas(repo: Path) -> None:
+    """Commit .memories as a first save leaves it: git tracks gotchas."""
+    write_memory(repo, ".gitignore", "current_state.md\nsession_log.md\n")
+    write_memory(repo, "gotchas.md", bullets(2))
+    write_memory(repo, "current_state.md", STATE)
+    git(repo, "add", ".memories")
+    git(repo, "commit", "-q", "-m", "memory")
+
+
+UNCOMMITTED = (
+    "UNCOMMITTED MEMORY: gotchas.md (git tracks it; /save never commits)"
+)
+
+
+def test_digest_load_and_save_flag_uncommitted_memory(repo: Path) -> None:
+    tracked_gotchas(repo)
+    write_memory(repo, "gotchas.md", bullets(3))
+
+    for mode in ("digest", "load", "save"):
+        assert UNCOMMITTED in run(repo, mode), mode
+    assert UNCOMMITTED in run(repo, "digest", "--short")
+
+
+def test_committed_memory_is_not_flagged(repo: Path) -> None:
+    tracked_gotchas(repo)
+
+    assert "UNCOMMITTED MEMORY" not in run(repo, "digest")
+
+
+def test_ignored_memory_is_not_flagged(repo: Path) -> None:
+    tracked_gotchas(repo)
+    write_memory(repo, "current_state.md", STATE + "- more\n")
+
+    assert "UNCOMMITTED MEMORY" not in run(repo, "digest")
+
+
+def test_digest_flags_a_stash_that_holds_memory(repo: Path) -> None:
+    tracked_gotchas(repo)
+    write_memory(repo, "gotchas.md", bullets(3))
+    git(repo, "stash", "push", "-q", "-m", "switching branches")
+
+    out = run(repo, "digest")
+
+    assert "STASHED MEMORY: stash@{0} holds .memories changes" in out
+    assert "git diff 'stash@{0}^1' 'stash@{0}' -- .memories" in out
+
+
+def test_digest_ignores_a_stash_without_memory(repo: Path) -> None:
+    tracked_gotchas(repo)
+    (repo / "a.txt").write_text("changed")
+    git(repo, "stash", "push", "-q")
+
+    assert "STASHED MEMORY" not in run(repo, "digest")
+
+
 def session_log(repo: Path) -> list[str]:
     """The lines of the repo's session_log.md."""
     return (repo / ".memories" / "session_log.md").read_text().splitlines()
