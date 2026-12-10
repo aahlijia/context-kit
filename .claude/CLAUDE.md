@@ -21,6 +21,8 @@ the user accepts or rejects. Usage is in `README.md`, the reasoning in
   `/dream`
 - `tests/`: pytest for both scripts
 - `transcripts/`: the source talks, ignored by git
+- `eval/usage/`: usage-review scripts (`kit_events.py`, `dossiers.py`,
+  each with `--selftest`); their output and write-ups stay local
 - `.github/workflows/ci.yml`: tests, the Python 3.9 run, lint and plugin
   validation on macOS, plus a Linux job (dream tests, lint, validation)
   that reports when macOS runners queue out; every push to main and PR
