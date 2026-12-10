@@ -33,7 +33,12 @@ step is done, report "Nothing to change" and stop.
 
 1. **`CLAUDE.md: none`**: tell the user to run `/init`, then rerun
    `/context-kit:setup`. Stop.
-2. **Sort `CLAUDE.md`.** Read it. Name each section's home from the
+2. **Sort `CLAUDE.md`.** First grep `.memories/dream/*.md` (if any)
+   for `[applied]` proposals: each one's Target and Change is a fact
+   the user already placed. Leave that text where it is, in whichever
+   file it now sits, unless the note from the user asks to move it,
+   and say in one line which facts you left and why. Then read
+   `CLAUDE.md`. Name each section's home from the
    table. Propose a move for every section whose home is elsewhere. A
    file that is already lean gets no proposals. `CLAUDE.md READERS` is
    code that names the file: search each one for `CLAUDE.md` (skip

@@ -26,9 +26,11 @@ Argument: $ARGUMENTS
 Everything above came from one script run: repo, purpose, memory
 folder, file list, last save and freshness, commits since, a newer ECC
 handoff if there is one, the contents of `current_state`, the gotcha
-titles with their line numbers, and the top of `session_log`. For
-WATCH OUT FOR, read only the gotchas whose titles touch the next steps,
-by line range (`sed -n`), never the whole file. Don't re-read any of it, and don't open
+titles with their line numbers, and the top of `session_log`. WATCH
+OUT FOR names every gotcha title: the trap that bites is often one that
+looks unrelated to the next steps. Read in full, by line range
+(`sed -n`), only the gotchas whose titles touch the next steps, never
+the whole file. Don't re-read any of it, and don't open
 `CLAUDE.md` or the README for the brief: `PURPOSE` is already there.
 
 ## Process
@@ -67,8 +69,10 @@ NEXT STEPS:
 <from current_state, one line each>
 
 WATCH OUT FOR:
-<only gotchas relevant to the next steps, or "nothing flagged";
- any UNCOMMITTED MEMORY or STASHED MEMORY line, word for word>
+<the gotchas that touch the next steps, one line each with what to do;
+ then "Also recorded:" and every other gotcha title, separated by "; ";
+ any UNCOMMITTED MEMORY or STASHED MEMORY line, word for word;
+ "nothing recorded" when there are no gotchas>
 
 <topic findings, if a topic was given>
 <commits since last save (flag current_state as possibly stale) /
