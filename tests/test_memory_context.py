@@ -1,5 +1,6 @@
 """Behavior of scripts/memory-context.sh under stock /bin/bash."""
 
+import json
 import os
 import re
 import subprocess
@@ -305,6 +306,63 @@ def test_save_does_not_ask_to_fold_thirty_gotchas(repo: Path) -> None:
     write_memory(repo, "gotchas.md", bullets(30))
 
     assert "FOLD:" not in run(repo, "save")
+
+
+# --- The short digest and the save nudge ------------------------------
+
+
+def test_short_digest_is_one_line_after_a_recent_save(repo: Path) -> None:
+    write_memory(repo, "current_state.md", STATE)
+    saved_at(repo, git(repo, "rev-parse", "--short", "HEAD"))
+
+    out = run(repo, "digest", "--short")
+
+    assert out.splitlines() == [
+        "[context-kit] Memory in .memories/. Last /save: 2026-12-01 "
+        "(up to date). /load restores it."
+    ]
+
+
+def test_short_digest_is_silent_without_memory(repo: Path) -> None:
+    assert run(repo, "digest", "--short") == ""
+
+
+def commits(repo: Path, count: int) -> None:
+    """Make count commits on HEAD."""
+    for n in range(count):
+        commit(repo, f"c{n}.txt")
+
+
+def test_digest_asks_for_a_save_after_twenty_commits(repo: Path) -> None:
+    write_memory(repo, "current_state.md", STATE)
+    saved_at(repo, git(repo, "rev-parse", "--short", "HEAD"))
+    commits(repo, 20)
+
+    nudge = "20 commits since the last save: run /save"
+    assert nudge in run(repo, "digest")
+    assert nudge in run(repo, "digest", "--short")
+
+
+def test_digest_does_not_ask_for_a_save_after_nineteen_commits(
+    repo: Path,
+) -> None:
+    write_memory(repo, "current_state.md", STATE)
+    saved_at(repo, git(repo, "rev-parse", "--short", "HEAD"))
+    commits(repo, 19)
+
+    assert "run /save" not in run(repo, "digest")
+
+
+def test_hooks_send_the_short_digest_after_resume_and_compact() -> None:
+    hooks = json.loads((ROOT / "hooks" / "hooks.json").read_text())
+    commands = {
+        entry["matcher"]: entry["hooks"][0]["command"]
+        for entry in hooks["hooks"]["SessionStart"]
+    }
+
+    short = [m for m, c in commands.items() if "--short" in c]
+    assert short == ["resume|compact"]
+    assert any("clear" in m and "--short" not in commands[m] for m in commands)
 
 
 def session_log(repo: Path) -> list[str]:

@@ -2,10 +2,12 @@
 # Gather project-memory context in one pass, so /load, /save and the
 # SessionStart hook never spend model round trips on ls/cat/git.
 #
-# Usage: memory-context.sh digest [--nudge]|load|save|log ID SUMMARY|
+# Usage: memory-context.sh digest [--nudge] [--short]|load|save|log ID SUMMARY|
 #        write NAME|append NAME|promote DRAFT NAME|audit|homes
 #   digest  short brief for the SessionStart hook (silent when no memory);
-#           --nudge adds one line when sessions have piled up since /dream
+#           --nudge adds one line when sessions have piled up since /dream;
+#           --short prints only freshness and warnings, for resume and
+#           compaction, where the conversation already holds the rest
 #   load    metadata plus the core memories, for /load
 #   save    metadata, git state and the current_state /save rewrites
 #   log     put "- DATE | HEAD | session ID | SUMMARY" first in session_log,
@@ -24,7 +26,13 @@ set -u
 
 mode="${1:-load}"
 nudge=0
-[ "${2:-}" = "--nudge" ] && nudge=1
+short=0
+for arg in "${@:2}"; do
+    case "$arg" in
+        --nudge) nudge=1 ;;
+        --short) short=1 ;;
+    esac
+done
 here="$(cd "$(dirname "$0")" 2>/dev/null && pwd)"
 cd "${CLAUDE_PROJECT_DIR:-$PWD}" 2>/dev/null || exit 0
 
@@ -91,6 +99,18 @@ freshness() {
         n="$(git rev-list --count "$last_sha..HEAD")"
         if [ "$n" -eq 0 ]; then echo "up to date"; else echo "$n commits since last save"; fi
     fi
+}
+
+# One line once 20 or more commits are newer than the last save: a
+# digest repeated after every compaction otherwise shows a stale state.
+save_nudge() {
+    case "$(freshness)" in
+        *"commits since"*)
+            n="$(git rev-list --count "$last_sha..HEAD")"
+            if [ "$n" -ge 20 ]; then
+                echo "$n commits since the last save: run /save to bring the memory up to date."
+            fi ;;
+    esac
 }
 
 commits_since() {
@@ -183,10 +203,16 @@ clip() {
 
 digest() {
     [ -z "$dir" ] && exit 0
+    if [ "$short" -eq 1 ]; then
+        echo "[context-kit] Memory in ${dir#"$repo"/}/. Last /save: ${last_date:-never} ($(freshness)). /load restores it."
+        save_nudge
+            return
+    fi
     state="$state_dir/current_state.md"
     echo "[context-kit] Project memory for this repo is in ${dir#"$repo"/}/"
     [ -n "$shared" ] && echo "That is the main checkout's: none is checked out in this worktree."
     echo "Last /save: ${last_date:-never} ($(freshness))."
+    save_nudge
     inflight="$(section "$state" "In flight" | head -6 | clip)"
     next="$(section "$state" "Next steps" | head -8 | clip)"
     blockers="$(section "$state" "Blockers" | head -5 | clip)"
