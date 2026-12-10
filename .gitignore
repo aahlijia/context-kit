@@ -14,3 +14,6 @@ __pycache__/
 # Usage review: its output and write-ups quote other repos; only the scripts are public
 eval/usage/out*/
 eval/usage/*.md
+
+# Plugin eval runs: reports and traces stay local
+evals/results/

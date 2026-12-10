@@ -23,6 +23,8 @@ the user accepts or rejects. Usage is in `README.md`, the reasoning in
 - `transcripts/`: the source talks, ignored by git
 - `eval/usage/`: usage-review scripts (`kit_events.py`, `dossiers.py`,
   each with `--selftest`); their output and write-ups stay local
+- `evals/`: `claude plugin eval` replay cases for skill wording; each
+  builds its fixture repo with `scaffold.sh`
 - `.github/workflows/ci.yml`: tests, the Python 3.9 run, lint and plugin
   validation on macOS, plus a Linux job (dream tests, lint, validation)
   that reports when macOS runners queue out; every push to main and PR
@@ -38,6 +40,7 @@ the user accepts or rejects. Usage is in `README.md`, the reasoning in
 - Lint: `uv run ruff check . && uv run ruff format --check .`
 - Validate the plugin: `claude plugin validate . --strict`
 - Try a change without installing: `claude --plugin-dir .`
+- Replay skill cases (paid, about $0.15 a run, local report): `claude plugin eval . --scaffold --ablation none --no-publish --runs 1 --max-cost-usd 2 --allow-tools 'Bash("<repo>/scripts/memory-context.sh":*)'`
 - Release: set the version in both `.claude-plugin/` files, tag
   `vX.Y.Z`, then `gh release create vX.Y.Z --prerelease` while on 0.x
 
