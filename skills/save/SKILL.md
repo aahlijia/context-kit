@@ -169,6 +169,10 @@ over the memory in one step and prints the line counts.
 
 A short list of the memories that changed, one line each. No dumps.
 
+If the context above has an `UNCOMMITTED MEMORY:` or `STASHED MEMORY:`
+line, end with it: name the files git tracks that this save left
+uncommitted (the kit never commits), and any stash that holds memory.
+
 Then, only if relevant:
 
 - **Suggested `CLAUDE.md` updates**: when this session changed or

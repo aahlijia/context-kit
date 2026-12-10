@@ -67,7 +67,8 @@ NEXT STEPS:
 <from current_state, one line each>
 
 WATCH OUT FOR:
-<only gotchas relevant to the next steps, or "nothing flagged">
+<only gotchas relevant to the next steps, or "nothing flagged";
+ any UNCOMMITTED MEMORY or STASHED MEMORY line, word for word>
 
 <topic findings, if a topic was given>
 <commits since last save (flag current_state as possibly stale) /

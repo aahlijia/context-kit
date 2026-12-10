@@ -113,6 +113,27 @@ save_nudge() {
     esac
 }
 
+# Tracked memory with uncommitted changes, and stashes holding memory.
+# /save never commits, so a stash or a branch switch can carry it off
+# unseen. shortcut: a stash's untracked part (stash -u, ^3) isn't checked;
+# tracked memory is what got lost in practice.
+memory_git_notes() {
+    [ "$in_git" -eq 1 ] && [ -n "$dir" ] && [ "$legacy" -eq 0 ] || return 0
+    dirty="$(git -C "$dir" status --porcelain --untracked-files=no -- . 2>/dev/null |
+        sed 's|.*/||' | sort -u | tr '\n' ' ' | sed 's/ $//')"
+    if [ -n "$dirty" ]; then
+        case "$dirty" in
+            *" "*) echo "UNCOMMITTED MEMORY: $dirty (git tracks them; /save never commits)" ;;
+            *) echo "UNCOMMITTED MEMORY: $dirty (git tracks it; /save never commits)" ;;
+        esac
+    fi
+    git -C "$dir" stash list --format='%gd' 2>/dev/null | head -50 | while read -r ref; do
+        if [ -n "$(git -C "$dir" diff --name-only "$ref^1" "$ref" -- . 2>/dev/null)" ]; then
+            echo "STASHED MEMORY: $ref holds .memories changes (see: git diff '$ref^1' '$ref' -- .memories)"
+        fi
+    done
+}
+
 commits_since() {
     case "$(freshness)" in
         *"commits since"*) git log --oneline -n "$1" "$last_sha..HEAD" | sed 's/^/  /' ;;
@@ -185,6 +206,7 @@ header() {
         done)
     fi
     echo "LAST SAVE: ${last_date:-never} | HEAD ${last_sha:-n/a} | $(freshness)"
+    memory_git_notes
 }
 
 # Cut a line past 200 characters: the digest loads in every session and
@@ -206,13 +228,15 @@ digest() {
     if [ "$short" -eq 1 ]; then
         echo "[context-kit] Memory in ${dir#"$repo"/}/. Last /save: ${last_date:-never} ($(freshness)). /load restores it."
         save_nudge
-            return
+        memory_git_notes
+        return
     fi
     state="$state_dir/current_state.md"
     echo "[context-kit] Project memory for this repo is in ${dir#"$repo"/}/"
     [ -n "$shared" ] && echo "That is the main checkout's: none is checked out in this worktree."
     echo "Last /save: ${last_date:-never} ($(freshness))."
     save_nudge
+    memory_git_notes
     inflight="$(section "$state" "In flight" | head -6 | clip)"
     next="$(section "$state" "Next steps" | head -8 | clip)"
     blockers="$(section "$state" "Blockers" | head -5 | clip)"
