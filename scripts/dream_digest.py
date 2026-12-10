@@ -123,6 +123,13 @@ REF = re.compile(r"`([^`\s]+)`")
 LINE_SUFFIX = re.compile(r":\d+(-\d+)?$")
 EXTENSION = re.compile(r"\.[A-Za-z]\w{0,5}$")
 PENDING = re.compile(r"^### .*\[pending\]\s*$", re.M)
+APPLIED = re.compile(
+    r"^### (\d+)\. (.*?) \[applied\]\s*$\n(?:(?!### ).*\n)*?"
+    r"- \*\*Match:\*\* `([^`]+)`",
+    re.M,
+)
+BELOW_HEADING = re.compile(r"^## Below threshold\s*$", re.M)
+BELOW_ITEM = re.compile(r"^- (.*?)(?:, match `([^`]+)`)? \((\d+) sessions?\b")
 
 # Bounded repeats ({0,40}) keep these linear on long runs of word
 # characters, such as a base64 blob in a command.
@@ -1272,6 +1279,72 @@ def pending_report(dream: Path, repo: Path) -> list[str]:
     return []
 
 
+def reports(dream: Path) -> list[Path]:
+    """Earlier dream reports, oldest first by the date in their name."""
+    found = dream.glob("*.md") if dream.is_dir() else []
+
+    return sorted(found, key=lambda f: (f.stem[:10], len(f.stem), f.stem))
+
+
+def matched(sessions: list[Session], text: str, after: str = "") -> int:
+    """Sessions with a call that went wrong on a later day and names text."""
+    return sum(
+        any(
+            call.outcome in LABELS
+            and call.time[:10] > after
+            and text in f"{call.text}\n{call.error}"
+            for call in session.calls
+        )
+        for session in sessions
+    )
+
+
+def recurred(dream: Path, sessions: list[Session]) -> list[str]:
+    """Applied fixes whose Match text turns up in a failure since."""
+    lines = []
+    for report in reports(dream):
+        text = report.read_text(encoding="utf-8", errors="replace")
+        for number, title, pattern in APPLIED.findall(text):
+            # shortcut: the report's date stands in for when it was
+            # applied; record an applied date if reviews start lagging.
+            times = matched(sessions, pattern, report.stem[:10])
+            if times:
+                name = f"{report.name} #{number} {clean(title, 80)}"
+                where = f"in {times} of {len(sessions)} sessions"
+                lines.append(f"- {name}: `{clean(pattern, 80)}` {where}")
+
+    return titled("RECURRED AFTER FIX:", lines)
+
+
+def below_before(dream: Path, sessions: list[Session]) -> list[str]:
+    """The last report's below-threshold items, counted again this run."""
+    last = reports(dream)[-1:]
+    text = (
+        last[0].read_text(encoding="utf-8", errors="replace") if last else ""
+    )
+    heading = BELOW_HEADING.search(text)
+    if not heading:
+        return []
+
+    lines = []
+    for line in text[heading.end() :].lstrip("\n").splitlines():
+        if not line.startswith("- "):
+            break
+        item = BELOW_ITEM.match(line)
+        if not item:
+            continue
+
+        what, pattern, before = clean(item[1], 120), item[2], int(item[3])
+        if pattern:
+            now = matched(sessions, pattern)
+            total = f"{before + now} sessions"
+            lines.append(f"- {what}: {before} before, {now} now, {total}")
+        else:
+            lines.append(f"- {what}: {before} before, no match text")
+
+    return titled(f"BELOW THRESHOLD BEFORE ({last[0].name}):", lines)
+
+
 def next_report(dream: Path) -> Path:
     """A report path for today that is not taken yet."""
     today = datetime.now().strftime("%Y-%m-%d")
@@ -1424,6 +1497,8 @@ def collect(repo: Path, args: argparse.Namespace) -> int:
             first(stale_refs(repo), STALE_SHOWN),
         ),
         *steering(repo),
+        *recurred(dream, sessions),
+        *below_before(dream, sessions),
         *pending_report(dream, repo),
         f"NEXT REPORT: {relative(next_report(dream), repo)}",
         f"DIGESTS: {relative(out, repo)}/",

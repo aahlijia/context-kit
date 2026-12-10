@@ -1467,3 +1467,112 @@ def test_a_session_with_no_prompt_and_nothing_wrong_is_not_analysed(
     quiet_count = "1 with no prompt and nothing gone wrong"
     assert f"SESSIONS: 1 analysed, {quiet_count}" in index
     assert not (env.out / "aaaaaaaa.md").exists()
+
+
+# --- Earlier reports: fixes that did not stick, items below threshold --
+
+
+def write_report(env: Env, name: str, text: str) -> None:
+    """An earlier dream report in the dream folder."""
+    dream = env.repo / ".memories" / "dream"
+    dream.mkdir(parents=True, exist_ok=True)
+    (dream / name).write_text(text)
+
+
+def failing_session(sid: str, start: str, error: str) -> Transcript:
+    """A session whose one command failed with the given error."""
+    session = Transcript(sid, start)
+    session.prompt("list the tests")
+    session.run("ls tests/*.snap", error, error=True)
+
+    return session
+
+
+APPLIED_GLOB_FIX = (
+    "### 1. Quote globs in zsh [applied]\n- **Match:** `no matches found`\n"
+)
+
+
+def test_an_applied_fix_whose_failure_came_back_is_reported(
+    env: Env,
+) -> None:
+    write_report(env, "2026-11-25.md", APPLIED_GLOB_FIX)
+    later = failing_session(
+        "aaaaaaaa-0001", "2026-11-28T10:00:00", "zsh: no matches found: x"
+    )
+    later.write(env.sessions)
+    one_session("bbbbbbbb-0002").write(env.sessions)
+
+    index = env.collect()
+
+    assert "RECURRED AFTER FIX:\n" in index
+    fix = "2026-11-25.md #1 Quote globs in zsh"
+    assert f"- {fix}: `no matches found` in 1 of 2 sessions\n" in index
+
+
+def test_a_failure_from_before_the_fix_is_not_a_recurrence(
+    env: Env,
+) -> None:
+    write_report(env, "2026-11-25.md", APPLIED_GLOB_FIX)
+    earlier = failing_session(
+        "aaaaaaaa-0001", "2026-11-24T10:00:00", "zsh: no matches found: x"
+    )
+    earlier.write(env.sessions)
+
+    index = env.collect()
+
+    assert "RECURRED AFTER FIX" not in index
+
+
+def test_a_pending_or_rejected_proposal_is_not_checked(env: Env) -> None:
+    report = APPLIED_GLOB_FIX.replace("[applied]", "[rejected]")
+    write_report(env, "2026-11-25.md", report)
+    later = failing_session(
+        "aaaaaaaa-0001", "2026-11-28T10:00:00", "zsh: no matches found: x"
+    )
+    later.write(env.sessions)
+
+    index = env.collect()
+
+    assert "RECURRED AFTER FIX" not in index
+
+
+BELOW = (
+    "## Below threshold\n"
+    "- gh pr merge denied by auto mode, match `gh pr merge` "
+    "(2 sessions, `aaaa`, `bbbb`)\n"
+    "- slow test run (1 session, `cccc`)\n"
+)
+
+
+def test_a_below_threshold_item_seen_again_adds_up_across_runs(
+    env: Env,
+) -> None:
+    write_report(env, "2026-11-25.md", "# Dream report\n" + BELOW)
+    session = Transcript("dddddddd-0001", "2026-11-28T10:00:00")
+    session.prompt("merge it")
+    session.run("gh pr merge 12 --rebase", "denied", error=True)
+    session.write(env.sessions)
+
+    index = env.collect()
+
+    assert "BELOW THRESHOLD BEFORE (2026-11-25.md):\n" in index
+    merge = "- gh pr merge denied by auto mode: 2 before, 1 now, 3 sessions\n"
+    assert merge in index
+    assert "- slow test run: 1 before, no match text\n" in index
+
+
+def test_below_threshold_items_come_from_the_newest_report_only(
+    env: Env,
+) -> None:
+    write_report(
+        env, "2026-11-20.md", BELOW.replace("2 sessions", "1 session")
+    )
+    write_report(env, "2026-11-25.md", BELOW)
+    one_session().write(env.sessions)
+
+    index = env.collect()
+
+    assert "BELOW THRESHOLD BEFORE (2026-11-25.md):\n" in index
+    assert "2 before, 0 now, 2 sessions" in index
+    assert "1 before, 0 now" not in index

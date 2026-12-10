@@ -38,6 +38,15 @@ python3 "${CLAUDE_PLUGIN_ROOT}/scripts/dream_digest.py" collect
   The decision log is left out, since its old paths are history. A
   closing `(N more not shown)` line means the list was cut: say so in
   the report.
+- `RECURRED AFTER FIX`: applied proposals whose `Match` text turned
+  up in a failure on a later day. The fix is not working: put each at
+  the top of the report with a sharper wording or a hook, never a
+  second copy of the same text.
+- `BELOW THRESHOLD BEFORE`: the last report's below-threshold items,
+  with the sessions they were seen in before and now. An item whose
+  total reaches two is kept in step 2 like any other. Count the
+  analysts' findings too: an item the index shows at 0 now may still be
+  one an analyst found.
 - `STEERING`: the user's standing instructions for dreams. `## Ignore`
   lists patterns never to propose again. If it ends with a "cut" note,
   Read `.memories/dream-steering.md` before step 2.
@@ -67,8 +76,8 @@ do not read them yourself.
 Turn the findings into proposals.
 
 1. **Keep** a pattern seen in two or more sessions, or one explicit
-   correction from the user. Everything else goes under "Below
-   threshold", and so does any part of a finding that a proposal
+   correction from the user, counting the sessions `BELOW THRESHOLD
+   BEFORE` gives it. Everything else goes under "Below threshold", and so does any part of a finding that a proposal
    leaves out: nothing an analyst reports disappears without a line.
    Drop what `STEERING` says to ignore, and what the
    `PENDING REPORT` already proposes (read it; mention it instead).
@@ -76,7 +85,10 @@ Turn the findings into proposals.
    about must exist today. Read what `CLAUDE.md`, the rules, the skills
    and `.memories/` already say about it. If the instruction is already
    there and the failure still happens, it is not working: propose
-   sharper wording or a hook in its place, never a second copy.
+   sharper wording or a hook in its place, never a second copy. Grep
+   the titles in `.memories/gotchas.md` and `.memories/decisions.md`
+   for the proposal's key words before writing it: an entry that
+   already says it makes the proposal "sharpen that entry".
 3. **Route** each to one home from the table. A procedure repeated
    across sessions is a skill. Something that must never be skipped is
    a hook. A hook that matches text in a command must let through a
@@ -115,6 +127,7 @@ Sessions analysed: N, since <SINCE>. Proposals: K.
   ```
 - **Net lines:** <+N or -N always-loaded, or 0 with the reason>
 - **Why:** <one or two sentences>
+- **Match:** `<literal text the failing command or its error contains>`, or "none" when no one text marks it
 - **Prevalence:** <N of M sessions>, <"counted" when it comes from the index, "estimated" when from the analysts>
 - **Evidence:** `<session id>` <date>: "<quote>" (at most two)
 
@@ -122,8 +135,15 @@ Sessions analysed: N, since <SINCE>. Proposals: K.
 - <file:line> `<path>`: <what is known>
 
 ## Below threshold
-- <pattern> (<N> session, `<id>`)
+- <pattern>, match `<literal text>` (<N> sessions, `<id>`)
 ````
+
+`Match` and the `, match` part let the next `/dream` count the same
+failure again: keep them literal (a command word or an error phrase,
+no wildcards), and drop the `, match` part when no text marks it. N
+under "Below threshold" includes the sessions carried from `BELOW
+THRESHOLD BEFORE`. Carry every item from there that is not kept as a
+proposal, with its new total.
 
 Then record that these sessions are reported:
 
