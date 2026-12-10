@@ -290,6 +290,23 @@ def test_save_does_not_ask_to_fold_forty_decisions(repo: Path) -> None:
     assert "FOLD:" not in run(repo, "save")
 
 
+def bullets(count: int) -> str:
+    """A gotchas file with count bullets."""
+    return "# Gotchas\n\n" + "".join(f"- trap {n}\n" for n in range(count))
+
+
+def test_save_asks_to_fold_past_thirty_gotchas(repo: Path) -> None:
+    write_memory(repo, "gotchas.md", bullets(31))
+
+    assert "FOLD: 31 gotchas, past 30." in run(repo, "save")
+
+
+def test_save_does_not_ask_to_fold_thirty_gotchas(repo: Path) -> None:
+    write_memory(repo, "gotchas.md", bullets(30))
+
+    assert "FOLD:" not in run(repo, "save")
+
+
 def session_log(repo: Path) -> list[str]:
     """The lines of the repo's session_log.md."""
     return (repo / ".memories" / "session_log.md").read_text().splitlines()
