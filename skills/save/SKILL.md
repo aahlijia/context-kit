@@ -144,8 +144,9 @@ over the memory in one step and prints the line counts.
 
 - **`gotchas`**: append one bullet per new trap (symptom plus fix) the
   same way. Read the file only to remove a gotcha this session proved
-  obsolete, or when the count is past ~30 and needs consolidating, then
-  `write gotchas` the whole file.
+  obsolete, or when **a `FOLD:` line for gotchas above** says the count
+  is past 30: merge related traps and drop the ones this repo no longer
+  hits until 30 are left, then `write gotchas` the whole file.
 
 - **`<topic>`**: `write <topic>` with the whole file, after a Read when
   it already exists.

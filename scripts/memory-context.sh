@@ -262,7 +262,11 @@ save() {
         if [ "${n:-0}" -gt 40 ]; then
             echo "FOLD: $n decisions, past 40. Fold the oldest into the \`## Earlier decisions (summary)\` paragraph at the top."
         fi
-        echo "GOTCHAS: $(grep -c '^- ' "$dir/gotchas.md" 2>/dev/null || echo 0) bullets"
+        g="$(grep -c '^- ' "$dir/gotchas.md" 2>/dev/null)"
+        echo "GOTCHAS: ${g:-0} bullets"
+        if [ "${g:-0}" -gt 30 ]; then
+            echo "FOLD: $g gotchas, past 30. Merge related traps and drop the ones this repo no longer hits."
+        fi
         show current_state.md
     fi
 }
