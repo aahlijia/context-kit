@@ -291,13 +291,21 @@ of `.memories/.gitignore`, whether the ask rules exist, and how many
 native memory files there are. Here `audit` takes 0.11 to 0.14 seconds
 and `digest --nudge`, the startup hook, about 55 ms.
 
-**SessionStart hook.** Runs `digest` after resume, `/clear` and
-compaction, and `digest --nudge` at startup. Prints nothing in a repo
-with no memory, so it costs 0 tokens there. Otherwise about 350 to 800
-tokens: last save and freshness, `## In flight`, `## Next steps`,
-`## Blockers`. Each line stops at 200 characters, because it loads in
-every session and again after every compaction. `/load` shows the whole
-line. The nudge compares transcript dates with
+**SessionStart hook.** Runs `digest --nudge` at startup, `digest` after
+`/clear`, and `digest --short` after resume and compaction. Prints
+nothing in a repo with no memory, so it costs 0 tokens there. Otherwise
+about 350 to 800 tokens: last save and freshness, `## In flight`,
+`## Next steps`, `## Blockers`. Each line stops at 200 characters,
+because it loads in every session. `/load` shows the whole line.
+
+The short form is one line of freshness. The conversation still holds
+the rest after a compaction, and the full digest used to go in again
+every time: 87 times over 10 sessions in one game repo, about 64k
+tokens, mostly the same stale state. Both forms add a line at 20
+commits since the last save, and one when a memory file git tracks has
+uncommitted changes or a stash holds memory. `/save` never commits, so
+nothing else would tell you, and in that same repo one stash hid 16
+days of gotchas and decisions. The nudge compares transcript dates with
 `.memories/dream/last_run` and adds one line at ten or more.
 
 **`/load`.** The script output is injected into the prompt before the
