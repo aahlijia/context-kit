@@ -167,8 +167,12 @@ repo shares that one pair, the way Claude Code shares auto memory.
 Decisions and gotchas stay on the branch you're on.
 
 The SessionStart hook prints the digest (last save, commits since, in
-flight, next steps, blockers) at startup and again after `/clear` or
-compaction. In a repo with no memory it prints nothing.
+flight, next steps, blockers) at startup and again after `/clear`. After
+a resume or a compaction it prints one line instead, since the
+conversation still has the rest. It also speaks up when you're 20
+commits past your last save, when git tracks a memory file you haven't
+committed, and when a stash holds memory changes. In a repo with no
+memory it prints nothing.
 
 ## `/dream`: learn from past sessions
 
