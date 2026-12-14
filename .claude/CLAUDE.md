@@ -13,9 +13,9 @@ the user accepts or rejects. Usage is in `README.md`, the reasoning in
   version lives here, in both files.
 - `skills/{setup,save,load,dream}/SKILL.md`
 - `agents/dream-analyst.md`: read-only subagent used by `/dream`
-- `hooks/hooks.json`: the SessionStart digest
+- `hooks/hooks.json`: the SessionStart digest and SubagentStart gotchas
 - `scripts/memory-context.sh`: modes `digest`, `load`, `save`, `log`,
-  `write`, `append`, `promote`, `audit`, `homes`
+  `write`, `append`, `promote`, `audit`, `homes`, `subagent`
 - `scripts/dream_digest.py`: commands `collect` and `mark`
 - `references/homes.md`: the table of homes, read by `/setup` and
   `/dream`

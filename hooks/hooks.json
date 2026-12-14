@@ -1,5 +1,5 @@
 {
-  "description": "Inject a project-memory digest at session start and after /clear, and a one-line reminder after resume and compaction",
+  "description": "Inject a project-memory digest at session start and after /clear, a one-line reminder after resume and compaction, and the gotcha titles into each subagent",
   "hooks": {
     "SessionStart": [
       {
@@ -28,6 +28,17 @@
           {
             "type": "command",
             "command": "\"${CLAUDE_PLUGIN_ROOT}/scripts/memory-context.sh\" digest --short",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "SubagentStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/scripts/memory-context.sh\" subagent",
             "timeout": 10
           }
         ]

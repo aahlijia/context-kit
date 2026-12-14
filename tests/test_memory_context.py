@@ -1165,3 +1165,81 @@ def test_audit_shows_the_size_of_the_users_own_claude_md(repo: Path) -> None:
 
 def test_audit_says_when_the_user_has_no_claude_md(repo: Path) -> None:
     assert "USER CLAUDE.md: none\n" in run(repo, "audit")
+
+
+# --- Gotchas for subagents ------------------------------------------------
+
+TRAPS = (
+    "# Gotchas\n\n"
+    "- **Disk fills from scratch output.** Clean `/tmp/build` first.\n"
+    "  Match: `No space left on device`\n"
+    '- **Windows CI encoding.** Pass `encoding="utf-8"` to write_text.\n'
+)
+
+
+def hook_json(out: str, event: str) -> str:
+    """The additionalContext of a hook's JSON reply."""
+    reply = json.loads(out)["hookSpecificOutput"]
+    assert reply["hookEventName"] == event
+
+    return reply["additionalContext"]
+
+
+def test_subagent_mode_hands_every_gotcha_title_to_a_subagent(
+    repo: Path,
+) -> None:
+    write_memory(repo, "gotchas.md", TRAPS)
+
+    context = hook_json(run(repo, "subagent"), "SubagentStart")
+
+    assert "Disk fills from scratch output" in context
+    assert "Windows CI encoding" in context
+    assert len(context) < 1500
+
+
+def test_subagent_mode_points_at_the_file_when_titles_overflow(
+    repo: Path,
+) -> None:
+    # A long gotchas file: not every title fits the subagent's budget.
+    many = "".join(
+        f"- **Trap number {n} about a long-named lane script.** Fix.\n"
+        for n in range(64)
+    )
+    write_memory(repo, "gotchas.md", "# Gotchas\n\n" + many)
+
+    context = hook_json(run(repo, "subagent"), "SubagentStart")
+
+    assert len(context) < 1500
+    assert "Trap number 0 " in context
+    assert "more in .memories/gotchas.md" in context
+
+
+def test_subagent_mode_escapes_titles_into_valid_json(repo: Path) -> None:
+    traps = (
+        "# Gotchas\n\n"
+        '- **Quote "$@" in run.sh.** Or args split.\n'
+        "- **A C:\\temp path\tbreaks.** Use forward slashes.\n"
+        "- Untitled trap about caf\u00e9 encoding\n"
+    )
+    write_memory(repo, "gotchas.md", traps)
+
+    context = hook_json(run(repo, "subagent"), "SubagentStart")
+
+    assert 'Quote "$@" in run.sh.' in context
+    assert "A C:\\temp path breaks." in context
+    assert "caf\u00e9" in context
+
+
+def test_subagent_mode_is_silent_without_memory(repo: Path) -> None:
+    assert run(repo, "subagent") == ""
+
+
+def test_hooks_register_the_subagent_digest() -> None:
+    hooks = json.loads((ROOT / "hooks" / "hooks.json").read_text())
+
+    commands = [
+        h["command"]
+        for e in hooks["hooks"]["SubagentStart"]
+        for h in e["hooks"]
+    ]
+    assert any(c.endswith('memory-context.sh" subagent') for c in commands)

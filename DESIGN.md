@@ -48,7 +48,7 @@ The repo holds the state. The plugin holds the behavior.
 
 State is plain markdown in git: `CLAUDE.md`, `.claude/rules/`,
 `.claude/skills/`, `.memories/`. Behavior is four skills, one subagent,
-one hook and two scripts. Uninstall the plugin and everything it
+two hooks and two scripts. Uninstall the plugin and everything it
 learned is still in your repo, readable by you and by Claude.
 
 | Principle from the talks | How context-kit does it |
@@ -297,6 +297,14 @@ nothing in a repo with no memory, so it costs 0 tokens there. Otherwise
 about 350 to 800 tokens: last save and freshness, `## In flight`,
 `## Next steps`, `## Blockers`. Each line stops at 200 characters,
 because it loads in every session. `/load` shows the whole line.
+
+**SubagentStart hook.** Runs `subagent`. A subagent starts without the
+digest, and when I went through real sessions, most failed tool calls
+were in subagents, repeating gotchas the repo had already written down.
+Now each subagent gets the gotcha titles as JSON `additionalContext`
+(this event ignores plain stdout), cut at about 1,300 bytes with "N more
+in .memories/gotchas.md" after. Titles only, about 350 tokens at most.
+The subagent can read the file when a title matches what it's doing.
 
 The short form is one line of freshness. The conversation still holds
 the rest after a compaction, and the full digest used to go in again

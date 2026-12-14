@@ -3,7 +3,7 @@
 # SessionStart hook never spend model round trips on ls/cat/git.
 #
 # Usage: memory-context.sh digest [--nudge] [--short]|load|save|log ID SUMMARY|
-#        write NAME|append NAME|promote DRAFT NAME|audit|homes
+#        write NAME|append NAME|promote DRAFT NAME|audit|homes|subagent
 #   digest  short brief for the SessionStart hook (silent when no memory);
 #           --nudge adds one line when sessions have piled up since /dream;
 #           --short prints only freshness and warnings, for resume and
@@ -18,6 +18,8 @@
 #           parts (one Bash command over ~10 KB always needs approval)
 #   audit   where this repo's context lives today, for /setup
 #   homes   the table of which kind of fact lives where
+#   subagent gotcha titles as SubagentStart hook JSON (silent when none):
+#           subagents never see the SessionStart digest
 #
 # Plain bash 3.2 (stock macOS). Never fails loudly: a hook that errors
 # would only add noise to every session.
@@ -175,9 +177,38 @@ gotcha_titles() {
     [ -f "$dir/gotchas.md" ] || return
     echo
     echo "=== gotchas.md (titles; read one with sed -n 'N,Np' ${dir#"$repo"/}/gotchas.md) ==="
-    # shortcut: substr counts bytes, so an untitled gotcha's 100-byte cut can
-    # split a character; cut with sed like clip() if that ever shows up.
-    LC_ALL=C awk '/^- /{t = $0; if (match(t, /\*\*[^*]+\*\*/)) t = substr(t, RSTART + 2, RLENGTH - 4); else t = substr(t, 3, 100); print NR ": " t}' "$dir/gotchas.md"
+    titles | LC_ALL=C awk -F '\t' '{print $1 ": " $2}'
+}
+
+# "LINE<tab>TITLE" for each gotcha: the bold lead, or the first 100 bytes.
+# shortcut: substr counts bytes, so an untitled gotcha's 100-byte cut can
+# split a character; cut with sed like clip() if that ever shows up.
+titles() {
+    LC_ALL=C awk '/^- /{t = $0; if (match(t, /\*\*[^*]+\*\*/)) t = substr(t, RSTART + 2, RLENGTH - 4); else t = substr(t, 3, 100); gsub(/\t/, " ", t); print NR "\t" t}' "$dir/gotchas.md"
+}
+
+# Subagents start without the digest, and most failed tool calls happen in
+# them. Hand each one the gotcha titles, as many as fit in ~1,300 bytes.
+subagent_gotchas() {
+    [ -n "$dir" ] && [ -f "$dir/gotchas.md" ] || exit 0
+    file="${dir#"$repo"/}/gotchas.md"
+    list="$(titles | LC_ALL=C awk -F '\t' -v file="$file" '
+        { line = "- " $2; if (!more && used + length(line) < 1300) { print line; used += length(line) + 1 } else more++ }
+        END { if (more) print more " more in " file }')"
+    [ -z "$list" ] && exit 0
+    hook_reply SubagentStart "[context-kit] Known traps in this repo (details in $file):
+$list"
+}
+
+# A hook's JSON reply: plain stdout is ignored for these events.
+hook_reply() {
+    ctx="$2"
+    ctx="${ctx//\\/\\\\}"
+    ctx="${ctx//\"/\\\"}"
+    ctx="${ctx//$'\r'/}"
+    ctx="${ctx//$'\t'/ }"
+    ctx="${ctx//$'\n'/\\n}"
+    printf '{"hookSpecificOutput":{"hookEventName":"%s","additionalContext":"%s"}}\n' "$1" "$ctx"
 }
 
 show() {
@@ -605,6 +636,7 @@ case "$mode" in
     promote) promote_draft "$@" ;;
     audit) audit ;;
     homes) cat "$here/../references/homes.md" 2>/dev/null ;;
+    subagent) subagent_gotchas ;;
     *) load ;;
 esac
 exit 0

@@ -25,7 +25,7 @@ It does three jobs:
   one home, and `CLAUDE.md` stays short.
 - **`/save` and `/load`** keep long-term project memory in plain
   markdown under `.memories/`. A SessionStart hook puts a short digest
-  of it in context for you.
+  of it in context for you, and every subagent gets the gotchas.
 - **`/dream`** reads your past sessions in this repo, finds the
   failures and corrections that keep coming back, and proposes fixes.
   You accept or reject each one.
@@ -174,6 +174,11 @@ commits past your last save, when git tracks a memory file you haven't
 committed, and when a stash holds memory changes. In a repo with no
 memory it prints nothing.
 
+Subagents never see that digest, and they're where most failed tool
+calls happen. So a SubagentStart hook hands each one the gotcha titles,
+as many as fit in about 1,300 characters, plus a count of the rest. In a
+repo with no gotchas it prints nothing.
+
 ## `/dream`: learn from past sessions
 
 Claude Code keeps a transcript of every session, then deletes it after
@@ -271,6 +276,7 @@ digest adds one line once ten sessions are newer than the last dream.
 | Always on | ~110 for the two skill descriptions, plus one line for the dream subagent | 0 |
 | Session start, repo with memory | ~300-400 digest | 0 |
 | Session start, repo without memory | 0 | 0 |
+| Each subagent, repo with gotchas | up to ~350 for the gotcha titles | 0 |
 | `/load` | ~1.7k (prompt plus injected memory) | 0, plus extra reads for a topic or `--full` |
 | `/save` | ~2.3k (prompt plus injected state and git summary) | 0 reads, a few writes through the script |
 
@@ -302,7 +308,7 @@ CLAUDE.md.
 ```
 context-kit/
 ├── .claude-plugin/                   # plugin.json, marketplace.json
-├── hooks/hooks.json                  # SessionStart digest
+├── hooks/hooks.json                  # SessionStart digest, SubagentStart gotchas
 ├── scripts/
 │   ├── memory-context.sh             # one-pass context for the hook, /load, /save, /setup
 │   └── dream_digest.py               # transcripts -> redacted digests and an index
