@@ -125,9 +125,12 @@ EXTENSION = re.compile(r"\.[A-Za-z]\w{0,5}$")
 PENDING = re.compile(r"^### .*\[pending\]\s*$", re.M)
 APPLIED = re.compile(
     r"^### (\d+)\. (.*?) \[applied\]\s*$\n(?:(?!### ).*\n)*?"
-    r"- \*\*Match:\*\* `([^`]+)`",
+    r"- \*\*Match:\*\* (`[^`]+`.*)$",
     re.M,
 )
+# Every text on a Match line: a hook fix changes what a repeat looks
+# like, so its Match line names the old error and the hook's denial.
+MATCH_TEXT = re.compile(r"`([^`]+)`")
 BELOW_HEADING = re.compile(r"^## Below threshold\s*$", re.M)
 BELOW_ITEM = re.compile(r"^- (.*?)(?:, match `([^`]+)`)? \((\d+) sessions?\b")
 
@@ -1288,15 +1291,25 @@ def reports(dream: Path) -> list[Path]:
 
 def matched(sessions: list[Session], text: str, after: str = "") -> int:
     """Sessions with a call that went wrong on a later day and names text."""
-    return sum(
-        any(
-            call.outcome in LABELS
-            and call.time[:10] > after
-            and text in f"{call.text}\n{call.error}"
-            for call in session.calls
-        )
-        for session in sessions
-    )
+    return len(matching(sessions, [text], after)[0])
+
+
+def matching(
+    sessions: list[Session], texts: list[str], after: str = ""
+) -> tuple[set[str], list[str]]:
+    """Sessions where any of texts named a later failure, and texts seen."""
+    hit, seen = set(), set()
+    for session in sessions:
+        for call in session.calls:
+            if call.outcome not in LABELS or call.time[:10] <= after:
+                continue
+            said = f"{call.text}\n{call.error}"
+            found = {text for text in texts if text in said}
+            if found:
+                hit.add(session.sid)
+                seen |= found
+
+    return hit, [t for t in texts if t in seen]
 
 
 def recurred(dream: Path, sessions: list[Session]) -> list[str]:
@@ -1304,14 +1317,16 @@ def recurred(dream: Path, sessions: list[Session]) -> list[str]:
     lines = []
     for report in reports(dream):
         text = report.read_text(encoding="utf-8", errors="replace")
-        for number, title, pattern in APPLIED.findall(text):
+        for number, title, line in APPLIED.findall(text):
             # shortcut: the report's date stands in for when it was
             # applied; record an applied date if reviews start lagging.
-            times = matched(sessions, pattern, report.stem[:10])
-            if times:
+            texts = MATCH_TEXT.findall(line)
+            hit, seen = matching(sessions, texts, report.stem[:10])
+            if hit:
                 name = f"{report.name} #{number} {clean(title, 80)}"
-                where = f"in {times} of {len(sessions)} sessions"
-                lines.append(f"- {name}: `{clean(pattern, 80)}` {where}")
+                said = " or ".join(f"`{clean(t, 80)}`" for t in seen)
+                where = f"in {len(hit)} of {len(sessions)} sessions"
+                lines.append(f"- {name}: {said} {where}")
 
     return titled("RECURRED AFTER FIX:", lines)
 

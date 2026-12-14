@@ -1510,6 +1510,47 @@ def test_an_applied_fix_whose_failure_came_back_is_reported(
     assert f"- {fix}: `no matches found` in 1 of 2 sessions\n" in index
 
 
+def test_a_fix_that_changed_the_failure_text_is_still_tracked(
+    env: Env,
+) -> None:
+    # A hook fix changes the failure's text: "no matches found" becomes
+    # the hook's own denial.
+    report = (
+        "### 1. Quote globs in zsh [applied]\n"
+        "- **Match:** `no matches found` or `quote the glob`\n"
+    )
+    write_report(env, "2026-11-25.md", report)
+    denied = (
+        "PreToolUse:Bash hook error: zsh: quote the glob (--include='*.ts')"
+    )
+    failing_session("aaaaaaaa-0001", "2026-11-28T10:00:00", denied).write(
+        env.sessions
+    )
+
+    index = env.collect()
+
+    assert "RECURRED AFTER FIX:\n" in index
+    assert "`quote the glob` in 1 of 1 sessions" in index
+
+
+def test_a_fix_lists_only_the_texts_that_turned_up(env: Env) -> None:
+    report = (
+        "### 1. Quote globs in zsh [applied]\n"
+        "- **Match:** `no matches found` or `quote the glob`\n"
+    )
+    write_report(env, "2026-11-25.md", report)
+    failing_session(
+        "aaaaaaaa-0001", "2026-11-28T10:00:00", "zsh: no matches found: *.ts"
+    ).write(env.sessions)
+    failing_session(
+        "aaaaaaaa-0002", "2026-11-29T10:00:00", "hook: quote the glob"
+    ).write(env.sessions)
+
+    index = env.collect()
+
+    assert "`no matches found` or `quote the glob` in 2 of 2 sessions" in index
+
+
 def test_a_failure_from_before_the_fix_is_not_a_recurrence(
     env: Env,
 ) -> None:

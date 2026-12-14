@@ -127,7 +127,7 @@ Sessions analysed: N, since <SINCE>. Proposals: K.
   ```
 - **Net lines:** <+N or -N always-loaded, or 0 with the reason>
 - **Why:** <one or two sentences>
-- **Match:** `<literal text the failing command or its error contains>`, or "none" when no one text marks it
+- **Match:** `<literal text the failing command or its error contains>`, more joined with `or`, or "none" when no one text marks it
 - **Prevalence:** <N of M sessions>, <"counted" when it comes from the index, "estimated" when from the analysts>
 - **Evidence:** `<session id>` <date>: "<quote>" (at most two)
 
@@ -140,7 +140,10 @@ Sessions analysed: N, since <SINCE>. Proposals: K.
 
 `Match` and the `, match` part let the next `/dream` count the same
 failure again: keep them literal (a command word or an error phrase,
-no wildcards), and drop the `, match` part when no text marks it. N
+no wildcards), and drop the `, match` part when no text marks it. A
+proposal that adds a hook changes what a repeat looks like: add the
+hook's own denial text to its `Match` line, such as
+``- **Match:** `no matches found` or `quote the glob` ``. N
 under "Below threshold" includes the sessions carried from `BELOW
 THRESHOLD BEFORE`. Carry every item from there that is not kept as a
 proposal, with its new total.
