@@ -179,6 +179,15 @@ calls happen. So a SubagentStart hook hands each one the gotcha titles,
 as many as fit in about 1,300 characters, plus a count of the rest. In a
 repo with no gotchas it prints nothing.
 
+A title only helps if Claude connects it to what's going wrong. So when
+`/save` writes a gotcha that comes with an error message, it adds a
+line like ``Match: `No space left on device` `` under it. When a tool
+call fails with that text, in the main session or a subagent, a
+PostToolUseFailure hook puts the whole gotcha right next to the error.
+It reads archived gotcha files (`gotchas-archive.md` and friends) too.
+A call that another hook blocks doesn't count as a failure, so those
+never trigger it.
+
 ## `/dream`: learn from past sessions
 
 Claude Code keeps a transcript of every session, then deletes it after
@@ -277,6 +286,7 @@ digest adds one line once ten sessions are newer than the last dream.
 | Session start, repo with memory | ~300-400 digest | 0 |
 | Session start, repo without memory | 0 | 0 |
 | Each subagent, repo with gotchas | up to ~350 for the gotcha titles | 0 |
+| A failed tool call that matches a gotcha | ~50-200 per matching gotcha, 3 at most | 0 |
 | `/load` | ~1.7k (prompt plus injected memory) | 0, plus extra reads for a topic or `--full` |
 | `/save` | ~2.3k (prompt plus injected state and git summary) | 0 reads, a few writes through the script |
 
@@ -308,7 +318,7 @@ CLAUDE.md.
 ```
 context-kit/
 ├── .claude-plugin/                   # plugin.json, marketplace.json
-├── hooks/hooks.json                  # SessionStart digest, SubagentStart gotchas
+├── hooks/hooks.json                  # digest, subagent gotchas, recall on failure
 ├── scripts/
 │   ├── memory-context.sh             # one-pass context for the hook, /load, /save, /setup
 │   └── dream_digest.py               # transcripts -> redacted digests and an index

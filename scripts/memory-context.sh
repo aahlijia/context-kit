@@ -3,7 +3,7 @@
 # SessionStart hook never spend model round trips on ls/cat/git.
 #
 # Usage: memory-context.sh digest [--nudge] [--short]|load|save|log ID SUMMARY|
-#        write NAME|append NAME|promote DRAFT NAME|audit|homes|subagent
+#        write NAME|append NAME|promote DRAFT NAME|audit|homes|subagent|recall
 #   digest  short brief for the SessionStart hook (silent when no memory);
 #           --nudge adds one line when sessions have piled up since /dream;
 #           --short prints only freshness and warnings, for resume and
@@ -20,6 +20,8 @@
 #   homes   the table of which kind of fact lives where
 #   subagent gotcha titles as SubagentStart hook JSON (silent when none):
 #           subagents never see the SessionStart digest
+#   recall  read a PostToolUseFailure event on stdin and reply with each
+#           gotcha whose "Match: `text`" line appears in its error
 #
 # Plain bash 3.2 (stock macOS). Never fails loudly: a hook that errors
 # would only add noise to every session.
@@ -209,6 +211,67 @@ hook_reply() {
     ctx="${ctx//$'\t'/ }"
     ctx="${ctx//$'\n'/\\n}"
     printf '{"hookSpecificOutput":{"hookEventName":"%s","additionalContext":"%s"}}\n' "$1" "$ctx"
+}
+
+# The gotchas, archived ones included, whose Match line names text found
+# in a failed tool call's error. Both sides stay JSON-escaped: the error is
+# cut from the raw event, and each Match text is escaped the same way.
+recall() {
+    [ -n "$dir" ] || exit 0
+    set -- "$dir"/gotchas*.md
+    [ -f "$1" ] || exit 0
+    hits="$(LC_ALL=C awk '
+        function jesc(t,   o, i, c) {
+            o = ""
+            for (i = 1; i <= length(t); i++) {
+                c = substr(t, i, 1)
+                o = o ((c == "\\" || c == "\"") ? "\\" c : c)
+            }
+            return o
+        }
+        # The "error" value of the event, still escaped; a key quoted
+        # inside another string is preceded by a backslash and skipped.
+        function error_of(raw,   rest, at, v, i, c) {
+            rest = raw
+            while (match(rest, /"error": *"/)) {
+                at = RSTART
+                if (at == 1 || substr(rest, at - 1, 1) != "\\") {
+                    rest = substr(rest, at + RLENGTH)
+                    v = ""
+                    for (i = 1; i <= length(rest); i++) {
+                        c = substr(rest, i, 1)
+                        if (c == "\\") { v = v substr(rest, i, 2); i++ }
+                        else if (c == "\"") return v
+                        else v = v c
+                    }
+                    return v
+                }
+                rest = substr(rest, at + RLENGTH)
+            }
+            return ""
+        }
+        function flush() {
+            if (body != "" && hit && shown < 3) { print substr(body, 1, 800); shown++ }
+            body = ""; hit = 0
+        }
+        FILENAME == "-" { raw = raw $0; next }
+        FNR == 1 { flush(); if (err == "") err = error_of(raw); if (err == "") exit }
+        /^- / { flush(); body = $0; next }
+        body != "" && /^[[:space:]]+Match:/ {
+            line = $0
+            while (match(line, /`[^`]+`/)) {
+                if (index(err, jesc(substr(line, RSTART + 1, RLENGTH - 2)))) hit = 1
+                line = substr(line, RSTART + RLENGTH)
+            }
+            next
+        }
+        body != "" && /^[[:space:]]/ { body = body "\n" $0; next }
+        { flush() }
+        END { flush() }
+    ' - "$@")"
+    [ -n "$hits" ] || exit 0
+    hook_reply PostToolUseFailure "[context-kit] This failure matches a known gotcha in ${dir#"$repo"/}/:
+$hits"
 }
 
 show() {
@@ -637,6 +700,7 @@ case "$mode" in
     audit) audit ;;
     homes) cat "$here/../references/homes.md" 2>/dev/null ;;
     subagent) subagent_gotchas ;;
+    recall) recall ;;
     *) load ;;
 esac
 exit 0

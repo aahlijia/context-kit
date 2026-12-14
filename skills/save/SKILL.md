@@ -143,10 +143,16 @@ over the memory in one step and prints the line counts.
   left, in the same kind of write. Do both in one write when both apply.
 
 - **`gotchas`**: append one bullet per new trap (symptom plus fix) the
-  same way. Read the file only to remove a gotcha this session proved
-  obsolete, or when **a `FOLD:` line for gotchas above** says the count
-  is past 30: merge related traps and drop the ones this repo no longer
-  hits until 30 are left, then `write gotchas` the whole file.
+  same way. When the trap shows up as an error message, put the stable
+  part of it, copied exactly (case included, 6 to 60 characters, no run
+  ids or paths), on an indented line under the bullet, such as
+  ``Match: `No space left on device` ``. Join several texts with `or`.
+  A hook shows the gotcha whenever that text appears in a failed tool
+  call, in subagents too. Read the file only to remove a gotcha this
+  session proved obsolete, or when **a `FOLD:` line for gotchas above**
+  says the count is past 30: merge related traps and drop the ones this
+  repo no longer hits until 30 are left, keeping every `Match:` line of
+  a trap you keep, then `write gotchas` the whole file.
 
 - **`<topic>`**: `write <topic>` with the whole file, after a Read when
   it already exists.

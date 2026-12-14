@@ -48,7 +48,7 @@ The repo holds the state. The plugin holds the behavior.
 
 State is plain markdown in git: `CLAUDE.md`, `.claude/rules/`,
 `.claude/skills/`, `.memories/`. Behavior is four skills, one subagent,
-two hooks and two scripts. Uninstall the plugin and everything it
+three hooks and two scripts. Uninstall the plugin and everything it
 learned is still in your repo, readable by you and by Claude.
 
 | Principle from the talks | How context-kit does it |
@@ -305,6 +305,21 @@ Now each subagent gets the gotcha titles as JSON `additionalContext`
 (this event ignores plain stdout), cut at about 1,300 bytes with "N more
 in .memories/gotchas.md" after. Titles only, about 350 tokens at most.
 The subagent can read the file when a title matches what it's doing.
+
+**PostToolUseFailure hook.** Runs `recall` with the failure event on
+stdin. A title in context still got missed: in the main thread, most
+repeats happened with the gotcha right there in the digest. So the
+trap has to show up at the moment it fires. A gotcha can carry a
+``Match: `text` `` line (several texts joined with `or`), and `recall`
+answers with each gotcha, archived ones included, whose text is in the
+event's `error`. Up to 3, each cut at 800 bytes. Plain substring match,
+case-sensitive, no regex: the text is copied from a real error, and a
+regex written from memory would miss more than it caught. It searches
+the error only, not the command, so a gotcha doesn't fire just because
+a command mentions it. Bash has no JSON parser, so the script cuts the
+error out of the raw event and escapes each Match text the same way
+before comparing. This hook never sees a call that a PreToolUse hook
+denied; those only show up in the transcript.
 
 The short form is one line of freshness. The conversation still holds
 the rest after a compaction, and the full digest used to go in again

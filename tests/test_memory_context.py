@@ -1167,7 +1167,7 @@ def test_audit_says_when_the_user_has_no_claude_md(repo: Path) -> None:
     assert "USER CLAUDE.md: none\n" in run(repo, "audit")
 
 
-# --- Gotchas for subagents ------------------------------------------------
+# --- Gotchas for subagents, and recall on failure ----------------------
 
 TRAPS = (
     "# Gotchas\n\n"
@@ -1243,3 +1243,130 @@ def test_hooks_register_the_subagent_digest() -> None:
         for h in e["hooks"]
     ]
     assert any(c.endswith('memory-context.sh" subagent') for c in commands)
+
+
+def failure_event(error: str) -> str:
+    return json.dumps(
+        {
+            "hook_event_name": "PostToolUseFailure",
+            "tool_name": "Bash",
+            "tool_input": {"command": "make build"},
+            "error": error,
+        }
+    )
+
+
+def test_recall_shows_the_gotcha_whose_match_text_failed(repo: Path) -> None:
+    write_memory(repo, "gotchas.md", TRAPS)
+    event = failure_event("OSError: [Errno 28] No space left on device")
+
+    context = hook_json(run(repo, "recall", stdin=event), "PostToolUseFailure")
+
+    assert "Disk fills from scratch output" in context
+    assert "Windows CI encoding" not in context
+
+
+def test_recall_is_silent_when_no_match_text_fails(repo: Path) -> None:
+    write_memory(repo, "gotchas.md", TRAPS)
+
+    assert run(repo, "recall", stdin=failure_event("exit 1")) == ""
+
+
+def test_recall_brings_back_the_whole_gotcha(repo: Path) -> None:
+    write_memory(repo, "gotchas.md", TRAPS)
+    event = failure_event("No space left on device")
+
+    context = hook_json(run(repo, "recall", stdin=event), "PostToolUseFailure")
+
+    assert "Clean `/tmp/build` first." in context
+
+
+def test_recall_reads_archived_gotchas(repo: Path) -> None:
+    write_memory(repo, "gotchas.md", "# Gotchas\n\n- **Other.** Fix.\n")
+    write_memory(
+        repo,
+        "gotchas-archive.md",
+        "# Old gotchas\n\n- **No numpy here.** Use the venv.\n"
+        "  Match: `No module named 'numpy'`\n",
+    )
+    event = failure_event("ModuleNotFoundError: No module named 'numpy'")
+
+    context = hook_json(run(repo, "recall", stdin=event), "PostToolUseFailure")
+
+    assert "No numpy here" in context
+
+
+def test_recall_takes_any_text_on_the_match_line(repo: Path) -> None:
+    write_memory(
+        repo,
+        "gotchas.md",
+        "# Gotchas\n\n- **Quote globs in zsh.** Quote `*`.\n"
+        "  Match: `no matches found` or `quote the glob`\n",
+    )
+    event = failure_event("zsh: quote the glob in grep --include")
+
+    context = hook_json(run(repo, "recall", stdin=event), "PostToolUseFailure")
+
+    assert "Quote globs in zsh" in context
+
+
+def test_recall_matches_quotes_and_backslashes_in_the_error(
+    repo: Path,
+) -> None:
+    write_memory(
+        repo,
+        "gotchas.md",
+        "# Gotchas\n\n- **Windows paths.** Use forward slashes.\n"
+        '  Match: `cannot open "C:\\tmp"`\n',
+    )
+    event = failure_event('error: cannot open "C:\\tmp" for writing')
+
+    context = hook_json(run(repo, "recall", stdin=event), "PostToolUseFailure")
+
+    assert "Windows paths" in context
+
+
+def test_recall_ignores_match_text_outside_the_error(repo: Path) -> None:
+    write_memory(repo, "gotchas.md", TRAPS)
+    event = json.dumps(
+        {
+            "hook_event_name": "PostToolUseFailure",
+            "tool_input": {
+                "command": 'echo \'"error": "No space left on device"\''
+            },
+            "error": "exit 1",
+        }
+    )
+
+    assert run(repo, "recall", stdin=event) == ""
+
+
+def test_recall_works_in_a_path_with_spaces(tmp_path: Path) -> None:
+    spaced = tmp_path / "my project"
+    spaced.mkdir()
+    (spaced / ".memories").mkdir()
+    (spaced / ".memories" / "gotchas.md").write_text(TRAPS)
+    event = failure_event("No space left on device")
+
+    context = hook_json(
+        run(spaced, "recall", stdin=event), "PostToolUseFailure"
+    )
+
+    assert "Disk fills from scratch output" in context
+
+
+def test_recall_is_silent_without_memory(repo: Path) -> None:
+    event = failure_event("No space left on device")
+
+    assert run(repo, "recall", stdin=event) == ""
+
+
+def test_hooks_register_recall_on_failed_tool_calls() -> None:
+    hooks = json.loads((ROOT / "hooks" / "hooks.json").read_text())
+
+    commands = [
+        h["command"]
+        for e in hooks["hooks"]["PostToolUseFailure"]
+        for h in e["hooks"]
+    ]
+    assert any(c.endswith('memory-context.sh" recall') for c in commands)
