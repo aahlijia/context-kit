@@ -1617,3 +1617,18 @@ def test_below_threshold_items_come_from_the_newest_report_only(
     assert "BELOW THRESHOLD BEFORE (2026-11-25.md):\n" in index
     assert "2 before, 0 now, 2 sessions" in index
     assert "1 before, 0 now" not in index
+
+
+def test_eval_transcripts_folder_is_read_like_transcripts_dir(
+    env: Env,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # The plugin-eval sandbox can't read its config folder and passes only
+    # EVAL_* variables, so a /dream case names its fixtures this way.
+    session = one_session()
+    session.write(env.sessions)
+    monkeypatch.setenv("EVAL_DREAM_TRANSCRIPTS", str(env.sessions))
+
+    assert dream_digest.main(["collect", "--repo", str(env.repo)]) == 0
+
+    assert "SESSIONS: 1 analysed" in env.capsys.readouterr().out

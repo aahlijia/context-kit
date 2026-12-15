@@ -94,6 +94,7 @@ TARGET_KEYS = (
 
 DREAM = re.compile(r"(^|[:/])dream$")
 ANALYST = "dream-analyst"
+EVAL_TRANSCRIPTS = "EVAL_DREAM_TRANSCRIPTS"
 STAMP = "collect_started"
 BACKLOG = "backlog"
 FOREVER = "9999"
@@ -785,7 +786,10 @@ def transcript_files(repo: Path, extra: list[str]) -> list[Path]:
         nested = folder.glob("*.jsonl")
         files.update(f for f in nested if inside(first_cwd(f), root))
 
-    for folder in extra:
+    # The plugin-eval sandbox can't read its config folder and passes only
+    # EVAL_* variables, so an eval case names its fixture transcripts here.
+    fixtures = os.environ.get(EVAL_TRANSCRIPTS)
+    for folder in [*extra, *([fixtures] if fixtures else [])]:
         files.update(Path(folder).glob("*.jsonl"))
 
     return sorted(files, key=lambda f: (f.stat().st_mtime, f.name))
