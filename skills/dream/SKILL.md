@@ -40,8 +40,14 @@ python3 "${CLAUDE_PLUGIN_ROOT}/scripts/dream_digest.py" collect
   the report.
 - `RECURRED AFTER FIX`: applied proposals whose `Match` text turned
   up in a failure on a later day. The fix is not working: put each at
-  the top of the report with a sharper wording or a hook, never a
-  second copy of the same text.
+  the top of the report with a sharper wording, a hook, or a script
+  that does the step, never a second copy of the same text.
+- `QUIET SINCE APPLIED`: applied proposals from before these sessions
+  whose `Match` text no failure has named since. The rule may be
+  working, or what it guarded against may be gone (a tool, a file or
+  the model changed). List each under "Quiet rules" with its original
+  Why. Propose removing one only when that Why no longer holds in the
+  repo today, and its `Match` text then shows whether it was needed.
 - `BELOW THRESHOLD BEFORE`: the last report's below-threshold items,
   with the sessions they were seen in before and now. An item whose
   total reaches two is kept in step 2 like any other. Count the
@@ -85,7 +91,10 @@ Turn the findings into proposals.
    about must exist today. Read what `CLAUDE.md`, the rules, the skills
    and `.memories/` already say about it. If the instruction is already
    there and the failure still happens, it is not working: propose
-   sharper wording or a hook in its place, never a second copy. A skill
+   sharper wording, a hook, or a script in its place, never a second
+   copy. Wording adds no ability: when the step is hard to get right by
+   hand (counting, parsing, the same edit in several files), a script
+   that does it beats a firmer rule. A skill
    or command only the user can start (`disable-model-invocation: true`,
    or a description that says so, such as `/ship`) covers a procedure
    only in the sessions where the user typed it. Where the user asked
@@ -139,6 +148,9 @@ Sessions analysed: N, since <SINCE>. Proposals: K.
 
 ## Stale or wrong memory
 - <file:line> `<path>`: <what is known>
+
+## Quiet rules
+- <report> #<n> <title>: <its Why>, <whether that still holds>
 
 ## Below threshold
 - <pattern>, match `<literal text>` (<N> sessions, `<id>`)

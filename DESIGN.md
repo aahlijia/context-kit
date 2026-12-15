@@ -337,6 +337,15 @@ gets an `Added:` date, so a trap from last week doesn't look quiet. A
 quiet trap might still be doing its job, so the list says where to
 start and nothing more.
 
+`/dream` does the same for the rules it applied. A fix that came back
+shows up as RECURRED AFTER FIX. A fix nothing has tripped in 5 or more
+sessions since shows up as QUIET SINCE APPLIED, and the report lists it
+under "Quiet rules" with its original Why. I took that from Anthropic's
+prompting talk at Code with Claude. A patch written for an older model
+can outlive its problem and start causing new ones, so keep the reason
+next to the rule and check it now and then. The report only proposes
+removing a rule when its reason is gone from the repo.
+
 The short form is one line of freshness. The conversation still holds
 the rest after a compaction, and the full digest used to go in again
 every time: 87 times over 10 sessions in one game repo, about 64k

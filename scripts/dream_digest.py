@@ -118,6 +118,7 @@ BATCH_FILES = 20
 BATCH_BYTES = 80_000
 STEERING_CHARS = 4000
 STALE_SHOWN = 8
+QUIET_MIN = 5
 
 CD_PREFIX = re.compile(r"^cd\s+(\"[^\"]*\"|'[^']*'|\S+)\s*&&\s*")
 REF = re.compile(r"`([^`\s]+)`")
@@ -1335,6 +1336,24 @@ def recurred(dream: Path, sessions: list[Session]) -> list[str]:
     return titled("RECURRED AFTER FIX:", lines)
 
 
+def quiet(dream: Path, sessions: list[Session], since: str) -> list[str]:
+    """Applied fixes from before this window that no failure named since."""
+    if len(sessions) < QUIET_MIN or not since:
+        return []
+
+    lines = []
+    for report in reports(dream):
+        if report.stem[:10] >= since[:10]:
+            continue
+        text = report.read_text(encoding="utf-8", errors="replace")
+        for number, title, line in APPLIED.findall(text):
+            if not matching(sessions, MATCH_TEXT.findall(line))[0]:
+                name = f"{report.name} #{number} {clean(title, 80)}"
+                lines.append(f"{name}: 0 of {len(sessions)} sessions")
+
+    return titled("QUIET SINCE APPLIED:", first(lines, STALE_SHOWN))
+
+
 def below_before(dream: Path, sessions: list[Session]) -> list[str]:
     """The last report's below-threshold items, counted again this run."""
     last = reports(dream)[-1:]
@@ -1517,6 +1536,7 @@ def collect(repo: Path, args: argparse.Namespace) -> int:
         ),
         *steering(repo),
         *recurred(dream, sessions),
+        *quiet(dream, sessions, since),
         *below_before(dream, sessions),
         *pending_report(dream, repo),
         f"NEXT REPORT: {relative(next_report(dream), repo)}",

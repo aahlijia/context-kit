@@ -1578,6 +1578,72 @@ def test_a_pending_or_rejected_proposal_is_not_checked(env: Env) -> None:
     assert "RECURRED AFTER FIX" not in index
 
 
+def quiet_sessions(env: Env, count: int, day: str = "2026-11-28") -> None:
+    """count sessions on day where nothing failed."""
+    for n in range(count):
+        session = Transcript(f"aaaaaaaa-{n:04d}", f"{day}T10:00:00")
+        session.prompt("fix the parser")
+        session.write(env.sessions)
+
+
+def test_an_applied_fix_nothing_tripped_since_is_reported_quiet(
+    env: Env,
+) -> None:
+    write_report(env, "2026-11-20.md", APPLIED_GLOB_FIX)
+    quiet_sessions(env, 5)
+
+    index = env.collect("--since", "2026-11-26T00:00:00.000Z")
+
+    assert "QUIET SINCE APPLIED" in index
+    assert "- 2026-11-20.md #1 Quote globs in zsh: 0 of 5 sessions\n" in index
+
+
+def test_the_quiet_list_is_cut_like_stale_refs(env: Env) -> None:
+    fixes = "".join(
+        f"### {n}. Fix {n} [applied]\n- **Match:** `error {n}`\n"
+        for n in range(1, 11)
+    )
+    write_report(env, "2026-11-20.md", fixes)
+    quiet_sessions(env, 5)
+
+    index = env.collect("--since", "2026-11-26T00:00:00.000Z")
+
+    assert "#8 Fix 8" in index
+    assert "#9 Fix 9" not in index
+    assert "(2 more not shown)" in index
+
+
+def test_a_quiet_fix_needs_five_sessions_of_evidence(env: Env) -> None:
+    write_report(env, "2026-11-20.md", APPLIED_GLOB_FIX)
+    quiet_sessions(env, 4)
+
+    index = env.collect("--since", "2026-11-26T00:00:00.000Z")
+
+    assert "QUIET SINCE APPLIED" not in index
+
+
+def test_a_fix_applied_inside_the_window_is_not_quiet_yet(env: Env) -> None:
+    write_report(env, "2026-11-27.md", APPLIED_GLOB_FIX)
+    quiet_sessions(env, 5)
+
+    index = env.collect("--since", "2026-11-26T00:00:00.000Z")
+
+    assert "QUIET SINCE APPLIED" not in index
+
+
+def test_a_fix_that_recurred_is_not_quiet(env: Env) -> None:
+    write_report(env, "2026-11-20.md", APPLIED_GLOB_FIX)
+    quiet_sessions(env, 4)
+    failing_session(
+        "bbbbbbbb-0001", "2026-11-28T10:00:00", "zsh: no matches found: x"
+    ).write(env.sessions)
+
+    index = env.collect("--since", "2026-11-26T00:00:00.000Z")
+
+    assert "QUIET SINCE APPLIED" not in index
+    assert "RECURRED AFTER FIX:\n" in index
+
+
 BELOW = (
     "## Below threshold\n"
     "- gh pr merge denied by auto mode, match `gh pr merge` "
