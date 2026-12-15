@@ -85,7 +85,13 @@ Turn the findings into proposals.
    about must exist today. Read what `CLAUDE.md`, the rules, the skills
    and `.memories/` already say about it. If the instruction is already
    there and the failure still happens, it is not working: propose
-   sharper wording or a hook in its place, never a second copy. Grep
+   sharper wording or a hook in its place, never a second copy. A skill
+   or command only the user can start (`disable-model-invocation: true`,
+   or a description that says so, such as `/ship`) covers a procedure
+   only in the sessions where the user typed it. Where the user asked
+   in words instead, Claude could not start it: route the procedure as
+   uncovered, with a skill Claude may start or one that points to it,
+   not as a standing rule. Grep
    the titles in `.memories/gotchas.md` and `.memories/decisions.md`
    for the proposal's key words before writing it: an entry that
    already says it makes the proposal "sharpen that entry".
