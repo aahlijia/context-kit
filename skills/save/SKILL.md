@@ -148,11 +148,19 @@ over the memory in one step and prints the line counts.
   ids or paths), on an indented line under the bullet, such as
   ``Match: `No space left on device` ``. Join several texts with `or`.
   A hook shows the gotcha whenever that text appears in a failed tool
-  call, in subagents too. Read the file only to remove a gotcha this
+  call, in subagents too. The script adds an `Added:` date line to each
+  new gotcha. Read the file only to remove a gotcha this
   session proved obsolete, or when **a `FOLD:` line for gotchas above**
   says the count is past 30: merge related traps and drop the ones this
-  repo no longer hits until 30 are left, keeping every `Match:` line of
-  a trap you keep, then `write gotchas` the whole file.
+  repo no longer hits until 30 are left, then `write gotchas` the whole
+  file. The lines under `FOLD:` are the evidence. Keep every trap under
+  `STILL BITING`: the hook showed it on a real failure this month.
+  Fold the `QUIET` ones first: each has a `Match:` line and no failure
+  matched it in 30 days. Move a trap with a `Match:` line to
+  `gotchas-archive.md` (`append gotchas-archive`) instead of deleting
+  it: the hook still reads it there. Move each one under
+  `ARCHIVED BUT BITING` back. A trap you keep keeps its `Match:` and
+  `Added:` lines.
 
 - **`<topic>`**: `write <topic>` with the whole file, after a Read when
   it already exists.

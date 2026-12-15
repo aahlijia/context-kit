@@ -52,6 +52,12 @@ case "$common" in
     */.git) [ "${common%/.git}" -ef "$repo" ] || main="${common%/.git}" ;;
 esac
 
+# Where recall records each gotcha it showed, as "DATE<tab>TITLE" under a
+# "# since DATE" line: git's own folder, so it is never tracked and every
+# worktree shares it. Empty outside git.
+hit_log=""
+case "$common" in /*) hit_log="$common/context-kit/recall_hits" ;; esac
+
 # /dream keeps its reports and digests in .memories/dream/, and a rejected
 # proposal creates .memories/dream-steering.md. Neither is a memory.
 has_memories() {
@@ -202,6 +208,65 @@ subagent_gotchas() {
 $list"
 }
 
+# The date n days ago, with BSD date (macOS) or GNU date (Linux).
+days_ago() {
+    date -v-"$1"d +%Y-%m-%d 2>/dev/null || date -d "$1 days ago" +%Y-%m-%d
+}
+
+# The recall log's first line says when recording began, so a trap that
+# never fired can be told from one nobody watched.
+start_hit_log() {
+    [ -n "$hit_log" ] && [ ! -f "$hit_log" ] || return 0
+    mkdir -p "$(dirname "$hit_log")" 2>/dev/null &&
+        echo "# since $(date +%Y-%m-%d)" > "$hit_log" 2>/dev/null
+}
+
+# A gotcha's title as titles() prints it, from its first line, in awk.
+TITLE_OF='function title_of(b,   t, i) {
+    t = b; i = index(t, "\n"); if (i) t = substr(t, 1, i - 1)
+    if (match(t, /\*\*[^*]+\*\*/)) t = substr(t, RSTART + 2, RLENGTH - 4)
+    else t = substr(t, 3, 100)
+    gsub(/\t/, " ", t)
+    return t
+}'
+
+# Before a fold: which traps recall showed on a failure in the last 30
+# days (keep them) and which have a Match line no failure hit in 30 days
+# of recording (fold them first). shortcut: hits are keyed by title, so a
+# trap renamed in a fold starts over; key by Match text if that bites.
+fold_evidence() {
+    if [ -z "$hit_log" ] || [ ! -s "$hit_log" ]; then
+        echo "No recall log yet, so nothing shows which traps still bite: judge each one."
+        return
+    fi
+    LC_ALL=C awk -v cutoff="$(days_ago 30)" "$TITLE_OF"'
+        function done() {
+            if (t == "") return
+            if (t in n) bite = bite "  - " t " (" n[t] (n[t] == 1 ? " time" : " times") ", last " last[t] ")\n"
+            else if (m && (added != "" ? added : start) <= cutoff) quiet = quiet "  - " t "\n"
+            t = ""; m = 0; added = ""
+        }
+        FNR == NR {
+            if (index($0, "# since ") == 1) { start = substr($0, 9, 10); next }
+            tab = index($0, "\t"); d = substr($0, 1, tab - 1); k = substr($0, tab + 1)
+            if (tab && d > cutoff) { n[k]++; if (d > last[k]) last[k] = d }
+            next
+        }
+        /^- / { done(); t = title_of($0); have[t] = 1; next }
+        t != "" && /^[[:space:]]+Match:/ { m = 1; next }
+        t != "" && /^[[:space:]]+Added:/ { added = $2; next }
+        t != "" && /^[[:space:]]/ { next }
+        { done() }
+        END {
+            done()
+            if (bite != "") printf "STILL BITING (shown on a failed tool call in the last 30 days; keep these):\n%s", bite
+            if (quiet != "") printf "QUIET (a Match line, but no failure matched it in 30 days; fold these first):\n%s", quiet
+            for (k in n) if (!(k in have)) gone = gone "  - " k " (" n[k] (n[k] == 1 ? " time" : " times") ", last " last[k] ")\n"
+            if (gone != "") printf "ARCHIVED BUT BITING (fired in the last 30 days, not in gotchas.md; move it back):\n%s", gone
+        }
+    ' "$hit_log" "$dir/gotchas.md"
+}
+
 # A hook's JSON reply: plain stdout is ignored for these events.
 hook_reply() {
     ctx="$2"
@@ -220,7 +285,10 @@ recall() {
     [ -n "$dir" ] || exit 0
     set -- "$dir"/gotchas*.md
     [ -f "$1" ] || exit 0
-    hits="$(LC_ALL=C awk '
+    start_hit_log
+    writable="$hit_log"
+    [ -w "$hit_log" ] || writable=""
+    hits="$(LC_ALL=C awk -v hitlog="$writable" -v today="$(date +%Y-%m-%d)" "$TITLE_OF"'
         function jesc(t,   o, i, c) {
             o = ""
             for (i = 1; i <= length(t); i++) {
@@ -251,7 +319,10 @@ recall() {
             return ""
         }
         function flush() {
-            if (body != "" && hit && shown < 3) { print substr(body, 1, 800); shown++ }
+            if (body != "" && hit && shown < 3) {
+                print substr(body, 1, 800); shown++
+                if (hitlog != "") print today "\t" title_of(body) >> hitlog
+            }
             body = ""; hit = 0
         }
         FILENAME == "-" { raw = raw $0; next }
@@ -270,6 +341,10 @@ recall() {
         END { flush() }
     ' - "$@")"
     [ -n "$hits" ] || exit 0
+    if [ -f "$hit_log" ] && [ "$(wc -l < "$hit_log")" -gt 2000 ]; then
+        { sed -n 1p "$hit_log"; tail -n 1000 "$hit_log"; } > "$hit_log.new" &&
+            mv "$hit_log.new" "$hit_log"
+    fi
     hook_reply PostToolUseFailure "[context-kit] This failure matches a known gotcha in ${dir#"$repo"/}/:
 $hits"
 }
@@ -319,6 +394,7 @@ clip() {
 
 digest() {
     [ -z "$dir" ] && exit 0
+    start_hit_log
     if [ "$short" -eq 1 ]; then
         echo "[context-kit] Memory in ${dir#"$repo"/}/. Last /save: ${last_date:-never} ($(freshness)). /load restores it."
         save_nudge
@@ -410,6 +486,7 @@ save() {
         echo "GOTCHAS: ${g:-0} bullets"
         if [ "${g:-0}" -gt 30 ]; then
             echo "FOLD: $g gotchas, past 30. Merge related traps and drop the ones this repo no longer hits."
+            fold_evidence
         fi
         show current_state.md
     fi
@@ -467,6 +544,18 @@ line_change() {
     echo "($before -> $(wc -l < "$2" | tr -d ' ') lines)"
 }
 
+# Each new gotcha on stdin gets an "Added: DATE" line unless it has one,
+# so a fold can tell a quiet old trap from one too new to have fired.
+date_new_gotchas() {
+    LC_ALL=C awk -v stamp="  Added: $(date +%Y-%m-%d)" '
+        function end() { if (open && !dated) print stamp; open = 0; dated = 0 }
+        /^- / { end(); open = 1; print; next }
+        open && /^[[:space:]]+Added:/ { dated = 1 }
+        open && /^[[:space:]]/ { print; next }
+        { end(); print }
+        END { end() }'
+}
+
 # Mode is write (replace) or append. Empty input changes nothing, so a
 # call without its heredoc can't wipe a memory.
 write_memory() {
@@ -476,7 +565,11 @@ write_memory() {
     fi
     file="$(memory_file "$2")"
     memory_folder "$(dirname "$file")" || return
-    cat > "$file.new" 2>/dev/null
+    if [ "$1" = append ] && [ "$2" = gotchas ]; then
+        date_new_gotchas > "$file.new" 2>/dev/null
+    else
+        cat > "$file.new" 2>/dev/null
+    fi
     if [ ! -s "$file.new" ]; then
         rm -f "$file.new"
         echo "$1: no input, $file left as it was"

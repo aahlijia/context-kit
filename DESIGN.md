@@ -321,6 +321,22 @@ error out of the raw event and escapes each Match text the same way
 before comparing. This hook never sees a call that a PreToolUse hook
 denied; those only show up in the transcript.
 
+Each time `recall` shows a gotcha, it writes the date and the title to
+`.git/context-kit/recall_hits`. That's git's own folder, so nothing gets
+committed and every worktree shares one log. It's the evidence a fold
+never had. Before, `/save` dropped "the ones this repo no longer hits"
+on a guess, and 7 of the 15 repeats I traced came from traps it had
+archived. Now the `FOLD:` line comes with two lists. STILL BITING names
+every trap recall showed on a failed tool call in the last 30 days, and
+those stay. QUIET names every trap with a Match line that nothing
+matched in 30 days, and that's where cutting starts. A folded trap
+with a Match line goes to `gotchas-archive.md`, where recall still finds
+it, and the fold names any archived trap that fires again so it can
+come back. Each new gotcha
+gets an `Added:` date, so a trap from last week doesn't look quiet. A
+quiet trap might still be doing its job, so the list says where to
+start and nothing more.
+
 The short form is one line of freshness. The conversation still holds
 the rest after a compaction, and the full digest used to go in again
 every time: 87 times over 10 sessions in one game repo, about 64k

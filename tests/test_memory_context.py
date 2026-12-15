@@ -37,6 +37,10 @@ _Last saved: 2026-12-01 (session abc)_
 """
 
 
+# The line append adds under each new gotcha.
+ADDED = f"  Added: {date.today().isoformat()}\n"
+
+
 def git(repo: Path, *args: str) -> str:
     """Run git in repo with an isolated config and return stdout."""
     result = subprocess.run(
@@ -503,7 +507,10 @@ def test_append_adds_stdin_to_the_end(repo: Path) -> None:
 
     out = run(repo, "append", "gotchas", stdin="- **B**: y\n")
 
-    assert memory(repo, "gotchas.md") == "# Gotchas\n- **A**: x\n- **B**: y\n"
+    assert (
+        memory(repo, "gotchas.md")
+        == f"# Gotchas\n- **A**: x\n- **B**: y\n{ADDED}"
+    )
     assert "APPENDED: " in out
 
 
@@ -974,7 +981,10 @@ def test_append_in_a_worktree_writes_its_own_checked_out_memory(
 
     run(tree, "append", "gotchas", stdin="- **New**: fix\n")
 
-    assert memory(tree, "gotchas.md") == "- **Trap**: fix\n- **New**: fix\n"
+    assert (
+        memory(tree, "gotchas.md")
+        == f"- **Trap**: fix\n- **New**: fix\n{ADDED}"
+    )
     assert memory(repo, "gotchas.md") == "- **Trap**: fix\n"
 
 
@@ -986,7 +996,10 @@ def test_append_in_a_worktree_with_no_memory_checked_out_writes_main(
 
     run(tree, "append", "gotchas", stdin="- **New**: fix\n")
 
-    assert memory(repo, "gotchas.md") == "- **Trap**: fix\n- **New**: fix\n"
+    assert (
+        memory(repo, "gotchas.md")
+        == f"- **Trap**: fix\n- **New**: fix\n{ADDED}"
+    )
     assert not (tree / ".memories").exists()
 
 
@@ -1370,3 +1383,182 @@ def test_hooks_register_recall_on_failed_tool_calls() -> None:
         for h in e["hooks"]
     ]
     assert any(c.endswith('memory-context.sh" recall') for c in commands)
+
+
+# --- Recall hits: evidence for which traps still bite -------------------
+
+
+def hit_log(repo: Path) -> Path:
+    """Where recall records the gotchas it showed: git's own folder."""
+    return repo / ".git" / "context-kit" / "recall_hits"
+
+
+def days_ago(n: int) -> str:
+    return date.fromordinal(date.today().toordinal() - n).isoformat()
+
+
+def test_recall_records_each_gotcha_it_shows(repo: Path) -> None:
+    write_memory(repo, "gotchas.md", TRAPS)
+
+    run(repo, "recall", stdin=failure_event("No space left on device"))
+
+    today = date.today().isoformat()
+    lines = hit_log(repo).read_text().splitlines()
+    assert f"{today}\tDisk fills from scratch output." in lines
+    assert not any("Windows CI encoding" in line for line in lines)
+
+
+def test_recall_records_nothing_when_no_match_text_fails(repo: Path) -> None:
+    write_memory(repo, "gotchas.md", TRAPS)
+
+    run(repo, "recall", stdin=failure_event("exit 1"))
+
+    assert not hit_log(repo).exists() or "\t" not in hit_log(repo).read_text()
+
+
+def test_digest_starts_the_recall_log(repo: Path) -> None:
+    write_memory(repo, "gotchas.md", TRAPS)
+
+    run(repo, "digest")
+
+    first = hit_log(repo).read_text().splitlines()[0]
+    assert first == f"# since {date.today().isoformat()}"
+
+
+def test_digest_keeps_the_recall_log_start(repo: Path) -> None:
+    write_memory(repo, "gotchas.md", TRAPS)
+    hit_log(repo).parent.mkdir()
+    hit_log(repo).write_text(f"# since {days_ago(40)}\n")
+
+    run(repo, "digest")
+
+    assert hit_log(repo).read_text() == f"# since {days_ago(40)}\n"
+
+
+def test_append_dates_each_new_gotcha(repo: Path) -> None:
+    write_memory(repo, "gotchas.md", "# Gotchas\n- **A**: x\n")
+    new = "- **B**: y\n  Match: `boom`\n- **C**: z\n"
+
+    run(repo, "append", "gotchas", stdin=new)
+
+    added = f"  Added: {date.today().isoformat()}"
+    assert memory(repo, "gotchas.md") == (
+        f"# Gotchas\n- **A**: x\n- **B**: y\n  Match: `boom`\n{added}\n"
+        f"- **C**: z\n{added}\n"
+    )
+
+
+def test_append_keeps_a_date_the_gotcha_already_has(repo: Path) -> None:
+    write_memory(repo, "gotchas.md", "# Gotchas\n")
+
+    run(repo, "append", "gotchas", stdin="- **B**: y\n  Added: 2026-01-02\n")
+
+    assert memory(repo, "gotchas.md").count("Added:") == 1
+
+
+def test_append_dates_only_gotchas(repo: Path) -> None:
+    run(repo, "append", "decisions", stdin="### 2026-12-01: x\n- **Why:** y\n")
+
+    assert "Added:" not in memory(repo, "decisions.md")
+
+
+def fold_fixture(repo: Path, extra: str, since: int = 60) -> None:
+    """31 gotchas (past the fold cap) with extra first, and a recall log."""
+    write_memory(repo, "gotchas.md", "# Gotchas\n" + extra + bullets(30)[11:])
+    hit_log(repo).parent.mkdir(exist_ok=True)
+    hit_log(repo).write_text(f"# since {days_ago(since)}\n")
+
+
+def test_fold_lists_the_traps_still_biting(repo: Path) -> None:
+    fold_fixture(repo, TRAPS[11:])
+    with hit_log(repo).open("a") as log:
+        log.write(f"{days_ago(9)}\tDisk fills from scratch output.\n")
+        log.write(f"{days_ago(3)}\tDisk fills from scratch output.\n")
+
+    out = run(repo, "save")
+
+    assert "STILL BITING" in out
+    biting = (
+        f"  - Disk fills from scratch output. (2 times, last {days_ago(3)})"
+    )
+    assert biting in out.splitlines()
+
+
+def test_fold_lists_quiet_traps_with_a_match_line(repo: Path) -> None:
+    traps = (
+        "- **Old trap.** Fix.\n  Match: `old error`\n"
+        f"  Added: {days_ago(50)}\n"
+        "- **New trap.** Fix.\n  Match: `new error`\n"
+        f"  Added: {days_ago(5)}\n"
+        "- **No match line.** Fix.\n"
+    )
+    fold_fixture(repo, traps)
+
+    out = run(repo, "save").splitlines()
+
+    quiet = out.index(next(line for line in out if line.startswith("QUIET")))
+    listed = [line for line in out[quiet + 1 :] if line.startswith("  - ")]
+    assert listed == ["  - Old trap."]
+
+
+def test_fold_dates_an_undated_trap_from_the_log_start(repo: Path) -> None:
+    fold_fixture(repo, "- **Undated.** Fix.\n  Match: `e`\n", since=5)
+
+    assert "  - Undated." not in run(repo, "save").splitlines()
+
+
+def test_fold_counts_only_recent_hits_as_biting(repo: Path) -> None:
+    fold_fixture(repo, "- **Once.** Fix.\n  Match: `e`\n")
+    with hit_log(repo).open("a") as log:
+        log.write(f"{days_ago(45)}\tOnce.\n")
+
+    out = run(repo, "save")
+
+    assert "STILL BITING" not in out
+    assert "  - Once." in out.splitlines()
+
+
+def test_fold_without_a_recall_log_says_so(repo: Path) -> None:
+    write_memory(repo, "gotchas.md", bullets(31))
+
+    assert "No recall log yet" in run(repo, "save")
+
+
+def test_no_fold_no_evidence(repo: Path) -> None:
+    write_memory(repo, "gotchas.md", TRAPS)
+
+    out = run(repo, "save")
+
+    assert "STILL BITING" not in out
+    assert "QUIET" not in out
+
+
+def test_recall_still_shows_the_gotcha_when_the_log_is_read_only(
+    repo: Path,
+) -> None:
+    write_memory(repo, "gotchas.md", TRAPS)
+    hit_log(repo).parent.mkdir()
+    hit_log(repo).write_text(f"# since {days_ago(40)}\n")
+    hit_log(repo).chmod(0o444)
+    event = failure_event("No space left on device")
+
+    context = hook_json(run(repo, "recall", stdin=event), "PostToolUseFailure")
+
+    assert "Disk fills from scratch output" in context
+
+
+def test_fold_names_archived_traps_that_fired_again(repo: Path) -> None:
+    fold_fixture(repo, "- **Extra.** Fix.\n")
+    write_memory(
+        repo,
+        "gotchas-archive.md",
+        "# Old gotchas\n\n- **No numpy here.** Use the venv.\n"
+        "  Match: `No module named 'numpy'`\n",
+    )
+    with hit_log(repo).open("a") as log:
+        log.write(f"{days_ago(2)}\tNo numpy here.\n")
+
+    out = run(repo, "save")
+
+    assert "ARCHIVED BUT BITING" in out
+    assert "  - No numpy here. (1 time, last " + days_ago(2) + ")" in out
