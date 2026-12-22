@@ -193,7 +193,9 @@ and stop.
 
 ## 4. Review
 
-List the proposals: number, title, target, net lines, prevalence. Ask
+Show each proposal: number, title, target, net lines, prevalence, its
+Why, and its Change in full, as the report has it. The user is deciding
+on that exact text, so a table or a summary of it is not enough. Ask
 which to apply, which to reject, and which to leave pending. If the
 argument already says, do that without asking.
 
