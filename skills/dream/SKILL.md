@@ -40,8 +40,11 @@ python3 "${CLAUDE_PLUGIN_ROOT}/scripts/dream_digest.py" collect
   the report.
 - `RECURRED AFTER FIX`: applied proposals whose `Match` text turned
   up in a failure on a later day. The fix is not working: put each at
-  the top of the report with a sharper wording, a hook, or a script
-  that does the step, never a second copy of the same text.
+  the top of the report. Look first for a setting that makes the
+  failure impossible (a shell option, a config default), and take the
+  old fix out in the same proposal. With no such setting, propose a
+  sharper wording, a hook, or a script that does the step, never a
+  second copy of the same text.
 - `QUIET SINCE APPLIED`: applied proposals from before these sessions
   whose `Match` text no failure has named since. The rule may be
   working, or what it guarded against may be gone (a tool, a file or
@@ -97,8 +100,9 @@ Turn the findings into proposals.
 2. **Check each against the repo.** The command, file or setting it is
    about must exist today. Read what `CLAUDE.md`, the rules, the skills
    and `.memories/` already say about it. If the instruction is already
-   there and the failure still happens, it is not working: propose
-   sharper wording, a hook, or a script in its place, never a second copy. Wording adds no ability: when the
+   there and the failure still happens, it is not working: propose a
+   setting that removes the cause, sharper wording, a hook, or a script
+   in its place, never a second copy. Wording adds no ability: when the
    step is hard to get right by hand (counting, parsing, the same edit
    in several files), a script that does it beats a firmer rule. A skill
    or command only the user can start (`disable-model-invocation: true`,

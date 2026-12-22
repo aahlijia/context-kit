@@ -233,6 +233,16 @@ permanent cap. Now a correction counts on its own when your words say
 it's a standing rule, or when it repeats one you already wrote down.
 Said about the task in hand, it waits for a second session.
 
+### Remove the cause before adding a guard
+
+When an applied fix keeps failing, `/dream` first looks for a setting
+that makes the failure impossible, and takes the old fix out in the same
+proposal. The zsh glob trap taught me this. I had a rule, then a hook
+that blocked the command, then a hook that rewrote it, and the rewriting
+caused new refusals. In the end one shell option replaced the hook.
+The same podcast has the short version: the simple thing tends to win,
+and scaffolding gets deleted as models get better.
+
 ### A `/dream` turn is left out, the rest of the session is read
 
 The plan was to skip the session you run `/dream` in. That session
