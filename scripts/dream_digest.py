@@ -25,7 +25,7 @@ import subprocess
 import sys
 from collections import Counter
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 # --- Transcript format ------------------------------------------------
@@ -119,6 +119,7 @@ BATCH_BYTES = 80_000
 STEERING_CHARS = 4000
 STALE_SHOWN = 8
 QUIET_MIN = 5
+RECHECK_DAYS = 30
 
 CD_PREFIX = re.compile(r"^cd\s+(\"[^\"]*\"|'[^']*'|\S+)\s*&&\s*")
 REF = re.compile(r"`([^`\s]+)`")
@@ -130,6 +131,7 @@ APPLIED = re.compile(
     r"- \*\*Match:\*\* (`[^`]+`.*)$",
     re.M,
 )
+APPLIED_TITLE = re.compile(r"^### (\d+)\. (.*?) \[applied\]\s*$", re.M)
 # Every text on a Match line: a hook fix changes what a repeat looks
 # like, so its Match line names the old error and the hook's denial.
 MATCH_TEXT = re.compile(r"`([^`]+)`")
@@ -1354,6 +1356,39 @@ def quiet(dream: Path, sessions: list[Session], since: str) -> list[str]:
     return titled("QUIET SINCE APPLIED:", first(lines, STALE_SHOWN))
 
 
+def untracked(dream: Path, sessions: list[Session], since: str) -> list[str]:
+    """Applied fixes from before this window with no Match text to count.
+
+    One that a report from the last RECHECK_DAYS names was checked then.
+    """
+    if len(sessions) < QUIET_MIN or not since:
+        return []
+
+    texts = {
+        report: report.read_text(encoding="utf-8", errors="replace")
+        for report in reports(dream)
+    }
+    today = datetime.now(timezone.utc).date()
+    cutoff = (today - timedelta(days=RECHECK_DAYS)).isoformat()
+    recent = "\n".join(
+        text for report, text in texts.items() if report.stem[:10] > cutoff
+    )
+    lines = []
+    for report, text in texts.items():
+        if report.stem[:10] >= since[:10]:
+            continue
+        counted = {number for number, _, _ in APPLIED.findall(text)}
+        for number, title in APPLIED_TITLE.findall(text):
+            name = f"{report.name} #{number}"
+            checked = re.search(rf"{re.escape(name)}(?!\d)", recent)
+            if number not in counted and not checked:
+                lines.append(f"{name} {clean(title, 80)}")
+
+    return titled(
+        "APPLIED, NOT TRACKED (no Match text):", first(lines, STALE_SHOWN)
+    )
+
+
 def below_before(dream: Path, sessions: list[Session]) -> list[str]:
     """The last report's below-threshold items, counted again this run."""
     last = reports(dream)[-1:]
@@ -1537,6 +1572,7 @@ def collect(repo: Path, args: argparse.Namespace) -> int:
         *steering(repo),
         *recurred(dream, sessions),
         *quiet(dream, sessions, since),
+        *untracked(dream, sessions, since),
         *below_before(dream, sessions),
         *pending_report(dream, repo),
         f"NEXT REPORT: {relative(next_report(dream), repo)}",

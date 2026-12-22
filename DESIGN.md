@@ -366,6 +366,11 @@ can outlive its problem and start causing new ones, so keep the reason
 next to the rule and check it now and then. The report only proposes
 removing a rule when its reason is gone from the repo.
 
+Both of those lists need `Match` text to count, and most of my applied
+rules had none: 20 of 28 across four repos. So `collect` also lists
+those under APPLIED, NOT TRACKED, and `/dream` checks each one's Why
+against the repo. A rule it checked stays off the list for 30 days.
+
 The short form is one line of freshness. The conversation still holds
 the rest after a compaction, and the full digest used to go in again
 every time: 87 times over 10 sessions in one game repo, about 64k

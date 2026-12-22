@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: dream-checks-untracked-rules
+context:
+  scaffold_script: scaffold.sh

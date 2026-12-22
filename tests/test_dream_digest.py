@@ -1644,6 +1644,66 @@ def test_a_fix_that_recurred_is_not_quiet(env: Env) -> None:
     assert "RECURRED AFTER FIX:\n" in index
 
 
+APPLIED_WITHOUT_MATCH = (
+    "### 1. Name the split schema [applied]\n"
+    "- **Target:** CLAUDE.md\n"
+    "- **Prevalence:** 4 of 30 sessions\n"
+    "\n"
+    "### 2. No filler calls [applied]\n"
+    "- **Match:** none (the calls succeed)\n"
+    "\n"
+    "### 3. Quote globs in zsh [applied]\n"
+    "- **Match:** `no matches found`\n"
+    "\n"
+    "### 4. A release skill [rejected]\n"
+    "- **Match:** none\n"
+)
+
+
+def test_applied_fixes_without_match_text_are_listed_as_untracked(
+    env: Env,
+) -> None:
+    write_report(env, "2026-11-20.md", APPLIED_WITHOUT_MATCH)
+    quiet_sessions(env, 5)
+
+    index = env.collect("--since", "2026-11-26T00:00:00.000Z")
+    untracked = index.split("APPLIED, NOT TRACKED")[1].split("NEXT REPORT")[0]
+
+    assert "- 2026-11-20.md #1 Name the split schema\n" in untracked
+    assert "- 2026-11-20.md #2 No filler calls\n" in untracked
+    assert "Quote globs" not in untracked
+    assert "release skill" not in untracked
+
+
+def test_an_untracked_fix_inside_the_window_is_not_listed_yet(
+    env: Env,
+) -> None:
+    write_report(env, "2026-11-27.md", APPLIED_WITHOUT_MATCH)
+    quiet_sessions(env, 5)
+
+    index = env.collect("--since", "2026-11-26T00:00:00.000Z")
+
+    assert "APPLIED, NOT TRACKED" not in index
+
+
+def test_an_untracked_fix_a_recent_report_checked_is_skipped(
+    env: Env,
+) -> None:
+    write_report(env, "2026-10-01.md", APPLIED_WITHOUT_MATCH)
+    checked = "## Quiet rules\n- 2026-10-01.md #{} a rule: still holds\n"
+    today = datetime.now(timezone.utc).date()
+    recent = (today - timedelta(days=9)).isoformat()
+    long_ago = (today - timedelta(days=45)).isoformat()
+    write_report(env, f"{recent}.md", checked.format(1))
+    write_report(env, f"{long_ago}.md", checked.format(2))
+    quiet_sessions(env, 5)
+
+    index = env.collect("--since", "2026-11-26T00:00:00.000Z")
+
+    assert "#1 Name the split schema" not in index
+    assert "- 2026-10-01.md #2 No filler calls\n" in index
+
+
 BELOW = (
     "## Below threshold\n"
     "- gh pr merge denied by auto mode, match `gh pr merge` "

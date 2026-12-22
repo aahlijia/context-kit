@@ -51,6 +51,12 @@ python3 "${CLAUDE_PLUGIN_ROOT}/scripts/dream_digest.py" collect
   the model changed). List each under "Quiet rules" with its original
   Why. Propose removing one only when that Why no longer holds in the
   repo today, and its `Match` text then shows whether it was needed.
+- `APPLIED, NOT TRACKED`: applied proposals with no `Match` text, so no
+  count can say whether they still help. For each, read its Why in that
+  report and check it against the repo as it is today. List each under
+  "Quiet rules" with the result, even when the Why still holds: that
+  line keeps it off this list for 30 days. Propose removing the ones
+  whose Why is gone.
 - `BELOW THRESHOLD BEFORE`: the last report's below-threshold items,
   with the sessions they were seen in before and now. An item whose
   total reaches two is kept in step 2 like any other. Count the
