@@ -73,7 +73,7 @@ def entries(text: str, name: str = "notes") -> list[memory_page.Entry]:
 def test_a_decision_is_one_entry_with_its_date() -> None:
     old, pnpm, fridays = entries(DECISIONS, "decisions")
     assert (old.title, old.date) == ("", "2026-01-02")
-    assert pnpm.title == "2026-03-04: Use **pnpm**, not npm"
+    assert pnpm.title == "Use **pnpm**, not npm"
     assert pnpm.date == "2026-03-04"
     assert "yarn" in "\n".join(pnpm.body)
     assert fridays.date == "2026-05-06"
@@ -212,3 +212,77 @@ def test_current_state_is_open_and_not_named_twice(memory: Path) -> None:
     assert "Current State" not in markup
     assert "<em>Last saved: today</em>" in markup
     assert markup.count("<details open>") == 1
+
+
+def test_a_dated_title_keeps_words_that_follow_the_date() -> None:
+    first, second = entries("### 2026-03-04\n### 2026-03-04 (user): x\n")
+    assert first.title == "2026-03-04"
+    assert (second.title, second.date) == ("(user): x", "2026-03-04")
+
+
+def test_a_log_line_moves_its_date_out_of_the_text() -> None:
+    (entry,) = entries("- 2026-06-07 | abc | did it\n", "session_log")
+    assert (entry.date, entry.body) == ("2026-06-07", ["abc | did it"])
+
+
+def test_reasons_are_labelled() -> None:
+    out = memory_page.blocks(
+        ["- **Why:** a", "- **Rejected**: b", "- **c** d"]
+    )
+    assert '<b class="label why">Why</b> a' in out
+    assert '<b class="label rejected">Rejected</b> b' in out
+    assert "<strong>c</strong> d" in out
+
+
+def test_match_and_added_go_to_the_foot_of_a_gotcha() -> None:
+    text = "- **Trap** fix.\n  Match: `x y`\n  Added: 2026-02-03\n  More.\n"
+    (trap,) = entries(text, "gotchas")
+    assert trap.body == ["fix.", "More."]
+    assert trap.notes == ["Match: `x y`", "Added: 2026-02-03"]
+    assert trap.date == "2026-02-03"
+
+
+def test_a_match_line_inside_a_fence_stays_there() -> None:
+    (trap,) = entries("- **T** a\n  ```\n  Match: x\n  ```\n", "gotchas")
+    assert trap.notes == []
+
+
+def test_a_table_is_a_table_only_when_its_rows_agree() -> None:
+    good = ["| a | b |", "|---|:-:|", "| `x` | <i> |"]
+    out = memory_page.blocks(good)
+    assert "<th>a</th><th>b</th>" in out
+    assert "<td><code>x</code></td><td>&lt;i&gt;</td>" in out
+    ragged = memory_page.blocks([*good, "| only one |"])
+    assert "<table>" not in ragged
+    assert "only one" in ragged
+
+
+def test_each_kind_of_file_has_its_own_class(memory: Path) -> None:
+    (memory / "gotchas-archive.md").write_text("- old\n")
+    markup = page(memory)
+    assert markup.count('class="file gotchas') == 2
+    assert 'class="file state' in markup
+
+
+def test_punctuation_after_a_bold_lead_is_dropped() -> None:
+    one, two, three = entries("- **A**: b\n- **C**. d\n- **E** .dev/ f\n")
+    assert (one.body, two.body, three.body) == (["b"], ["d"], [".dev/ f"])
+
+
+def test_the_summary_heading_covers_only_the_summary(memory: Path) -> None:
+    markup = page(memory)
+    summary = markup.index("Earlier decisions (summary)")
+    assert markup.index("Fridays") < markup.index("pnpm") < summary
+    assert summary < markup.index("kept the old names")
+
+
+@pytest.mark.parametrize("oldest_first", [True, False])
+def test_same_day_decisions_are_newest_first(
+    memory: Path, oldest_first: bool
+) -> None:
+    days = ["2026-01-01: aa", "2026-01-02: bb", "2026-01-02: cc"]
+    days = days if oldest_first else days[::-1]
+    text = "".join(f"### {day}\n" for day in days)
+    (memory / "decisions.md").write_text(text)
+    found = re.findall(r"<strong>(aa|bb|cc)</strong>", page(memory))
+    assert found == ["cc", "bb", "aa"]
