@@ -47,8 +47,8 @@ context-kit is those ideas wired into one Claude Code plugin.
 The repo holds the state. The plugin holds the behavior.
 
 State is plain markdown in git: `CLAUDE.md`, `.claude/rules/`,
-`.claude/skills/`, `.memories/`. Behavior is four skills, one subagent,
-three hooks and two scripts. Uninstall the plugin and everything it
+`.claude/skills/`, `.memories/`. Behavior is five skills, one subagent,
+three hooks and three scripts. Uninstall the plugin and everything it
 learned is still in your repo, readable by you and by Claude.
 
 | Principle from the talks | How context-kit does it |
@@ -125,6 +125,21 @@ ECC's `save-session` writes a new dated file every time and
 `resume-session` loads the newest. That's a bookmark. Anything from
 three sessions ago is gone unless you go digging. `/save` updates the
 same few files in place.
+
+### The HTML page is a view, never a copy
+
+Memory stays markdown because Claude reads it, edits it and diffs it.
+That's a poor way for a person to go through 80 decisions. So `/browse`
+builds an HTML page from the files, and nothing ever reads the page
+back.
+
+I thought about having a skill write HTML docs and a script patch them
+on each `/save`. That gives every fact a second home, and the two would
+drift. Rebuilding the whole page takes a fraction of a second, so
+there's nothing to patch. It happens when you ask for the page, because
+`/dream` and your own edits change these files too. Memories quote
+outside text, so all of it is escaped and the page's own policy blocks
+any script but its own.
 
 ### Every worktree shares one current state
 
@@ -292,7 +307,7 @@ procedure worth a skill, `skill-creator` builds and tests it.
 
 ## Pieces
 
-**`scripts/memory-context.sh digest|load|save|log|audit|homes`** gathers
+**`scripts/memory-context.sh digest|load|save|log|audit|homes|browse`** gathers
 everything in one pass: repo, memory folder, file list, last save,
 freshness, commits since, git status, core file contents. Bash 3.2,
 never errors out. Freshness covers up to date, N commits since, saved
@@ -403,6 +418,12 @@ session has been compacted.
 each section of `CLAUDE.md` belongs, waits, then applies what you
 accepted. The permission rule goes in last, or it would ask about
 setup's own edits.
+
+**`/browse` and `scripts/memory_page.py`.** `memory-context.sh browse`
+finds the memory folders the way `/load` does, hands them to the Python
+script and opens the result. The script splits each file into entries (a
+`###` heading, a top-level bullet or a paragraph) and renders the bits
+of markdown memories use. Anything it doesn't know is shown as typed.
 
 **`scripts/dream_digest.py collect|mark`.** `collect` finds this
 repo's transcripts (its own folder, plus sessions started in a

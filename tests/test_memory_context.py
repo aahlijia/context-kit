@@ -1562,3 +1562,19 @@ def test_fold_names_archived_traps_that_fired_again(repo: Path) -> None:
 
     assert "ARCHIVED BUT BITING" in out
     assert "  - No numpy here. (1 time, last " + days_ago(2) + ")" in out
+
+
+def test_browse_without_memory_says_so(repo: Path) -> None:
+    assert run(repo, "browse", "--no-open").startswith("MEMORY: none")
+
+
+def test_browse_builds_the_page_outside_the_repo(
+    repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("XDG_CACHE_HOME", raising=False)
+    write_memory(repo, "gotchas.md", "# Gotchas\n\n- **A trap** and its fix\n")
+    out = run(repo, "browse", "--no-open")
+    page = Path(re.search(r"^PAGE: (.+)$", out, re.M).group(1))
+    assert "A trap" in page.read_text()
+    assert repo not in page.parents
+    assert "OPENED" not in out

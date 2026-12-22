@@ -3,7 +3,8 @@
 # SessionStart hook never spend model round trips on ls/cat/git.
 #
 # Usage: memory-context.sh digest [--nudge] [--short]|load|save|log ID SUMMARY|
-#        write NAME|append NAME|promote DRAFT NAME|audit|homes|subagent|recall
+#        write NAME|append NAME|promote DRAFT NAME|audit|homes|subagent|recall|
+#        browse [--no-open]
 #   digest  short brief for the SessionStart hook (silent when no memory);
 #           --nudge adds one line when sessions have piled up since /dream;
 #           --short prints only freshness and warnings, for resume and
@@ -22,6 +23,7 @@
 #           subagents never see the SessionStart digest
 #   recall  read a PostToolUseFailure event on stdin and reply with each
 #           gotcha whose "Match: `text`" line appears in its error
+#   browse  build the read-only HTML page of every memory and open it
 #
 # Plain bash 3.2 (stock macOS). Never fails loudly: a hook that errors
 # would only add noise to every session.
@@ -31,10 +33,12 @@ set -u
 mode="${1:-load}"
 nudge=0
 short=0
+open_page=1
 for arg in "${@:2}"; do
     case "$arg" in
         --nudge) nudge=1 ;;
         --short) short=1 ;;
+        --no-open) open_page=0 ;;
     esac
 done
 here="$(cd "$(dirname "$0")" 2>/dev/null && pwd)"
@@ -784,6 +788,30 @@ audit() {
     audit_native_memory
 }
 
+# The page is built by memory_page.py, outside the repo. The folders come
+# from here so a worktree shows the same state /load reads.
+browse() {
+    if [ -z "$dir" ]; then
+        echo "MEMORY: none. /save writes the first one."
+        return
+    fi
+    if ! built="$(python3 "$here/memory_page.py" --repo "$repo" --memory "$dir" --state "$state_dir" 2>&1)"; then
+        echo "FAILED: the page was not built (needs python3, 3.9 or newer)"
+        printf '%s\n' "$built" | tail -3
+        return
+    fi
+    printf '%s\n' "$built"
+    [ "$open_page" -eq 1 ] || return
+    page="$(printf '%s\n' "$built" | sed -n 's/^PAGE: //p')"
+    opener=xdg-open
+    [ "$(uname)" = Darwin ] && opener=open
+    if "$opener" "$page" >/dev/null 2>&1; then
+        echo "OPENED: yes"
+    else
+        echo "OPENED: no, open the file by hand"
+    fi
+}
+
 case "$mode" in
     digest) digest ;;
     save) save ;;
@@ -794,6 +822,7 @@ case "$mode" in
     homes) cat "$here/../references/homes.md" 2>/dev/null ;;
     subagent) subagent_gotchas ;;
     recall) recall ;;
+    browse) browse ;;
     *) load ;;
 esac
 exit 0

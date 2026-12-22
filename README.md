@@ -64,8 +64,9 @@ Install it as a plugin, not by copying files into `~/.claude/commands/`.
 The skills and the hook call the bundled scripts through
 `${CLAUDE_PLUGIN_ROOT}`, which only exists for plugins.
 
-Requires bash and git. `/dream` also needs `python3`, 3.9 or newer (the
-one that ships with macOS is enough). Nothing to `pip install`.
+Requires bash and git. `/dream` and `/browse` also need `python3`, 3.9
+or newer (the one that ships with macOS is enough). Nothing to
+`pip install`.
 
 **Updating later:**
 
@@ -87,6 +88,7 @@ claude plugin marketplace update context-kit
 | Starting a session | nothing (the digest is automatic), or `/load` for the full brief |
 | Starting on one specific area | `/load <topic>` |
 | Want every memory | `/load --full` |
+| Want to read the memories yourself | `/context-kit:browse` |
 | Wrapping up a session | `/save` or `/save <note>` |
 | Sessions have piled up, or the same mistake keeps happening | `/context-kit:dream` |
 | Coming back to proposals you left open | `/context-kit:dream review` |
@@ -187,6 +189,21 @@ PostToolUseFailure hook puts the whole gotcha right next to the error.
 It reads archived gotcha files (`gotchas-archive.md` and friends) too.
 A call that another hook blocks doesn't count as a failure, so those
 never trigger it.
+
+## `/browse`: read the memories yourself
+
+`/save` and `/load` are for Claude. `/context-kit:browse` is for you. It
+turns everything in `.memories/` into one page and opens it in your
+browser: current state on top, then gotchas, decisions, topic notes,
+archives, dream reports and the session log. You can search all of it,
+narrow it to one file, or keep only what was dated in the last week,
+month or 90 days.
+
+A script builds the page from the markdown, so it costs almost no
+tokens. The page is read-only. It's a snapshot too, so run the command
+again after a save. It lives in `~/.cache/context-kit/browse/`, outside
+your repo, at the same address every time. Bookmark it if you like. It
+loads nothing from the internet.
 
 ## `/dream`: learn from past sessions
 
@@ -290,8 +307,8 @@ digest adds one line once ten sessions are newer than the last dream.
 | `/load` | ~1.7k (prompt plus injected memory) | 0, plus extra reads for a topic or `--full` |
 | `/save` | ~2.3k (prompt plus injected state and git summary) | 0 reads, a few writes through the script |
 
-`/setup` and `/dream` only cost something when you run them, and their
-descriptions aren't loaded into context. On Sonnet, proposing moves for
+`/setup`, `/browse` and `/dream` only cost something when you run them,
+and their descriptions aren't loaded into context. On Sonnet, proposing moves for
 a 282-line `CLAUDE.md` cost about 11 cents, and a dream over six short
 sessions about 18 cents. A dream grows with the number of sessions:
 each batch of 20 digests is one more subagent.
@@ -321,13 +338,14 @@ context-kit/
 ├── hooks/hooks.json                  # digest, subagent gotchas, recall on failure
 ├── scripts/
 │   ├── memory-context.sh             # one-pass context for the hook, /load, /save, /setup
-│   └── dream_digest.py               # transcripts -> redacted digests and an index
-├── skills/                           # setup, save, load, dream
+│   ├── dream_digest.py               # transcripts -> redacted digests and an index
+│   └── memory_page.py                # memories -> one HTML page, for /browse
+├── skills/                           # setup, save, load, browse, dream
 ├── agents/dream-analyst.md           # read-only subagent used by /dream
 ├── references/
 │   ├── homes.md                      # the table of homes, shared by /setup and /dream
 │   └── migrate-from-serena.md        # read only when a migration is needed
-├── tests/                            # pytest, for both scripts
+├── tests/                            # pytest, for the scripts
 ├── assets/logo/                      # logo and marks, light and dark
 ├── DESIGN.md
 ├── LICENSE

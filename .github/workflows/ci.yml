@@ -17,8 +17,8 @@ jobs:
       - uses: astral-sh/setup-uv@v10.4.2  # no major-version tag is published
       - name: Test
         run: uv run pytest -q
-      - name: Test dream_digest.py on the system Python
-        run: uv run --isolated --no-project --python /usr/bin/python3 --with pytest pytest -q -p no:cacheprovider tests/test_dream_digest.py
+      - name: Test the Python scripts on the system Python
+        run: uv run --isolated --no-project --python /usr/bin/python3 --with pytest pytest -q -p no:cacheprovider tests/test_dream_digest.py tests/test_memory_page.py
       - name: Lint
         run: uv run ruff check . && uv run ruff format --check .
       - name: Validate the plugin
@@ -32,8 +32,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v10.4.2  # no major-version tag is published
-      - name: Test dream_digest.py
-        run: uv run pytest -q tests/test_dream_digest.py
+      - name: Test the Python scripts
+        run: uv run pytest -q tests/test_dream_digest.py tests/test_memory_page.py
       - name: Lint
         run: uv run ruff check . && uv run ruff format --check .
       - name: Validate the plugin

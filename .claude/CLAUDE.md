@@ -11,16 +11,19 @@ the user accepts or rejects. Usage is in `README.md`, the reasoning in
 
 - `.claude-plugin/`: `plugin.json` and `marketplace.json`. The plugin
   version lives here, in both files.
-- `skills/{setup,save,load,dream}/SKILL.md`
+- `skills/{setup,save,load,browse,dream}/SKILL.md`
 - `agents/dream-analyst.md`: read-only subagent used by `/dream`
 - `hooks/hooks.json`: the SessionStart digest, SubagentStart gotchas
   and PostToolUseFailure recall
 - `scripts/memory-context.sh`: modes `digest`, `load`, `save`, `log`,
-  `write`, `append`, `promote`, `audit`, `homes`, `subagent`, `recall`
+  `write`, `append`, `promote`, `audit`, `homes`, `subagent`, `recall`,
+  `browse`
 - `scripts/dream_digest.py`: commands `collect` and `mark`
+- `scripts/memory_page.py`: builds the read-only HTML page for `/browse`,
+  outside the repo
 - `references/homes.md`: the table of homes, read by `/setup` and
   `/dream`
-- `tests/`: pytest for both scripts
+- `tests/`: pytest for the scripts
 - `transcripts/`: the source talks, ignored by git
 - `eval/usage/`: usage-review scripts (`kit_events.py`, `dossiers.py`,
   each with `--selftest`); their output and write-ups stay local
@@ -40,7 +43,7 @@ the user accepts or rejects. Usage is in `README.md`, the reasoning in
 ## Commands
 
 - Test: `uv run pytest -q`
-- Test on stock Python 3.9: `uv run --isolated --no-project --python /usr/bin/python3 --with pytest pytest -q -p no:cacheprovider tests/test_dream_digest.py`
+- Test on stock Python 3.9: `uv run --isolated --no-project --python /usr/bin/python3 --with pytest pytest -q -p no:cacheprovider tests/test_dream_digest.py tests/test_memory_page.py`
 - Lint: `uv run ruff check . && uv run ruff format --check .`
 - Validate the plugin: `claude plugin validate . --strict`
 - Try a change without installing: `claude --plugin-dir .`
@@ -52,7 +55,8 @@ the user accepts or rejects. Usage is in `README.md`, the reasoning in
 
 - `memory-context.sh` runs on macOS `/bin/bash` 3.2, never exits
   non-zero, and prints nothing in a repo without memory.
-- `dream_digest.py` is standard library only and runs on Python 3.9.
+- `dream_digest.py` and `memory_page.py` are standard library only and
+  run on Python 3.9.
 - Every transcript field the script reads is named in the constants at
   the top of `dream_digest.py`. A new field goes there.
 - The kit never commits. `/dream` writes only under `.memories/dream/`
