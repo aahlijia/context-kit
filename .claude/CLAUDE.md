@@ -44,7 +44,7 @@ the user accepts or rejects. Usage is in `README.md`, the reasoning in
 - Lint: `uv run ruff check . && uv run ruff format --check .`
 - Validate the plugin: `claude plugin validate . --strict`
 - Try a change without installing: `claude --plugin-dir .`
-- Replay skill cases (paid: $0.15 to $0.90 a case at its 3 runs, about $4 for all six; local report): `claude plugin eval . --scaffold --ablation none --no-publish --max-cost-usd 5 --allow-tools 'Bash("<repo>/scripts/memory-context.sh":*)'`
+- Replay skill cases (paid: $0.15 to $1.10 a case at its 3 runs, about $6 for all eight; `-j 3` runs three at once; local report): `claude plugin eval . --scaffold --ablation none --no-publish --max-cost-usd 8 -j 3 --allow-tools 'Bash("<repo>/scripts/memory-context.sh":*)'`
 - Release: set the version in both `.claude-plugin/` files, tag
   `vX.Y.Z`, then `gh release create vX.Y.Z --prerelease` while on 0.x
 
