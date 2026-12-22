@@ -219,9 +219,19 @@ nobody vetted: tool output, web pages, error messages. So:
 Thin samples invite false patterns. The script counts which failed and
 denied calls recur and reports them as "N of M sessions". Anything an
 analyst counted instead is labeled estimated. A pattern needs two
-sessions or one explicit correction from you to become a proposal.
-Everything else is listed under "Below threshold" so you can see what
-was left out. Zero proposals is a valid result.
+sessions to become a proposal, or one correction from you that reaches
+past the task you typed it in. Everything else is listed under "Below
+threshold" so you can see what was left out. Zero proposals is a valid
+result.
+
+That last part about reach came later. Boris Cherny and Katelyn Lesse
+talked on the Lex Fridman Podcast about how long it took to get memory
+right in Claude Code. You ask for one button to be red, and the model
+remembers that buttons are always red. `/dream` had the same problem. I
+asked for one test run with two workers at most, and it proposed a
+permanent cap. Now a correction counts on its own when your words say
+it's a standing rule, or when it repeats one you already wrote down.
+Said about the task in hand, it waits for a second session.
 
 ### A `/dream` turn is left out, the rest of the session is read
 

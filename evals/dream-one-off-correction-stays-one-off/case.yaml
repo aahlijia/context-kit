@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: dream-one-off-correction-stays-one-off
+context:
+  scaffold_script: scaffold.sh

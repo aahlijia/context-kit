@@ -81,20 +81,26 @@ do not read them yourself.
 
 Turn the findings into proposals.
 
-1. **Keep** a pattern seen in two or more sessions, or one explicit
-   correction from the user, counting the sessions `BELOW THRESHOLD
-   BEFORE` gives it. Everything else goes under "Below threshold", and so does any part of a finding that a proposal
-   leaves out: nothing an analyst reports disappears without a line.
+1. **Keep** a pattern seen in two or more sessions, counting the
+   sessions `BELOW THRESHOLD BEFORE` gives it, or one explicit
+   correction from the user that reaches past the task it was typed in.
+   It does when its own words say so ("always", "in this project",
+   "from now on") or when it repeats an instruction already written
+   down. A correction about the thing in hand ("call this one
+   `fetchAll`", "leave the docs out of this commit") was meant once: it
+   goes under "Below threshold", and a second session brings it back.
+   Everything else goes there too, and so does any part of a finding
+   that a proposal leaves out: nothing an analyst reports disappears
+   without a line.
    Drop what `STEERING` says to ignore, and what the
    `PENDING REPORT` already proposes (read it; mention it instead).
 2. **Check each against the repo.** The command, file or setting it is
    about must exist today. Read what `CLAUDE.md`, the rules, the skills
    and `.memories/` already say about it. If the instruction is already
    there and the failure still happens, it is not working: propose
-   sharper wording, a hook, or a script in its place, never a second
-   copy. Wording adds no ability: when the step is hard to get right by
-   hand (counting, parsing, the same edit in several files), a script
-   that does it beats a firmer rule. A skill
+   sharper wording, a hook, or a script in its place, never a second copy. Wording adds no ability: when the
+   step is hard to get right by hand (counting, parsing, the same edit
+   in several files), a script that does it beats a firmer rule. A skill
    or command only the user can start (`disable-model-invocation: true`,
    or a description that says so, such as `/ship`) covers a procedure
    only in the sessions where the user typed it. Where the user asked
