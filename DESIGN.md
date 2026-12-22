@@ -56,7 +56,7 @@ learned is still in your repo, readable by you and by Claude.
 | Keep always-loaded context small | `/setup` counts everything that loads into every session (`CLAUDE.md`, the files it imports, `CLAUDE.local.md`, rules without `paths:`) and sorts it toward under 200 lines. Every `/dream` proposal states its net change in always-loaded lines, and an addition to an over-long file has to come with a removal. |
 | Memory is markdown the agent manages and finds with file tools | `/save` and `/load` on fixed files in `.memories/`, plus the session-start digest. |
 | Versions, provenance, rollback | git. `/dream` prints a commit message that names the report, the proposals applied and how often each pattern occurred. |
-| Several writers at once | git merges, and Claude Code's Edit refuses to write a file that changed underneath it. `/dream` writes only its own ignored folder until you accept something. |
+| Several writers at once | git merges decisions and gotchas. Nothing locks `current_state`: if two saves overlap, the later one wins. `/dream` writes only its own ignored folder until you accept something. |
 | Read-only and read-write memory | Three tiers: curated (`CLAUDE.md` and rules, where Claude asks before editing once you accept the guard `/setup` offers), project memory (committed), personal and scratch (ignored by git). |
 | Stale or poisoned memory | A check for paths that no longer exist, analysts that see redacted digests only, and nothing lands without your review. |
 | Dreaming out of band, with evidence | `/dream`, steered by `.memories/dream-steering.md`. |
