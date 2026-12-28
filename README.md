@@ -346,6 +346,7 @@ context-kit/
 │   ├── homes.md                      # the table of homes, shared by /setup and /dream
 │   └── migrate-from-serena.md        # read only when a migration is needed
 ├── tests/                            # pytest, for the scripts
+├── evals/                            # claude plugin eval cases, for the skills
 ├── assets/logo/                      # logo and marks, light and dark
 ├── DESIGN.md
 ├── LICENSE

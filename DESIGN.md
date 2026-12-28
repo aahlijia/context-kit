@@ -443,6 +443,13 @@ worked, confidence.
 **`/dream`.** Spawns one analyst per batch, turns findings into
 proposals, writes the report, and walks you through it.
 
+**`evals/`.** The scripts have pytest. The skills are prose, and prose
+can break too, so each case here builds a small repo, runs one skill in
+it with `claude plugin eval` and grades what Claude did. A change to a
+skill's wording starts with a case the old wording fails. If the old
+wording passes, I usually drop the change. I run these by hand because
+every run costs money, so CI doesn't.
+
 ## Size caps
 
 - Always-loaded instructions under 200 lines in total, `CLAUDE.md`
@@ -496,8 +503,6 @@ commit by accident.
 - Scheduled dreaming. One line of `claude -p` in cron does it, and the
   README shows the line.
 - Pooling findings across a team.
-- A `claude plugin eval` suite. First follow-up: one case that replays
-  a transcript.
 - Removing the Serena and ECC paths below. They cost nothing when
   unused.
 
