@@ -29,6 +29,12 @@ PERIODS = (
     ("ck 0.1.0-0.1.2", "2026-12-05T00:00:00Z"),
     ("ck 0.1.3", "2026-12-07T16:35:03Z"),
     ("ck 0.1.4-0.1.5", "2026-12-10T02:16:55Z"),
+    # First subagent that got the gotcha titles.
+    ("ck 0.1.6-0.1.7", "2026-12-14T14:19:07Z"),
+    # First save brief with fold evidence.
+    ("ck 0.1.8", "2026-12-16T11:48:51Z"),
+    # Only /dream changed, so this is the 0.1.9 tag time.
+    ("ck 0.1.9-0.1.11", "2026-12-22T12:32:33Z"),
 )
 LONG_HOURS = 6
 CHARS_PER_TOKEN = 4
@@ -132,6 +138,8 @@ def selftest() -> None:
     assert period_of("2026-12-04T23:59:59Z") == "session-memory"
     assert period_of("2026-12-08T00:00:00+00:00") == "ck 0.1.3"
     assert period_of("2026-12-11T00:00:00Z") == "ck 0.1.4-0.1.5"
+    assert period_of("2026-12-15T00:00:00Z") == "ck 0.1.6-0.1.7"
+    assert period_of("2026-12-23T00:00:00Z") == "ck 0.1.9-0.1.11"
     saves = [
         {"repo": "a", "time": "2026-12-01T00:00:00Z"},
         {"repo": "b", "time": "2026-12-02T00:00:00Z"},
