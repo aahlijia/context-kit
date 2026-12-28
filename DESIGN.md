@@ -337,8 +337,10 @@ because it loads in every session. `/load` shows the whole line.
 digest, and when I went through real sessions, most failed tool calls
 were in subagents, repeating gotchas the repo had already written down.
 Now each subagent gets the gotcha titles as JSON `additionalContext`
-(this event ignores plain stdout), cut at about 1,300 bytes with "N more
-in .memories/gotchas.md" after. Titles only, about 350 tokens at most.
+(this event ignores plain stdout), cut at 3,000 bytes with "N more in
+.memories/gotchas.md" after. It was 1,300 until 0.1.13, and that dropped
+19 of the 36 titles in my biggest repo. 3,000 fits most files at the fold
+limit of 30. Titles only, about 750 tokens at most.
 The subagent can read the file when a title matches what it's doing.
 
 **PostToolUseFailure hook.** Runs `recall` with the failure event on

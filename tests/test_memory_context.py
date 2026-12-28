@@ -1207,7 +1207,21 @@ def test_subagent_mode_hands_every_gotcha_title_to_a_subagent(
 
     assert "Disk fills from scratch output" in context
     assert "Windows CI encoding" in context
-    assert len(context) < 1500
+    assert len(context) < 3200
+
+
+def test_subagent_mode_shows_a_whole_file_at_the_fold_limit(
+    repo: Path,
+) -> None:
+    # /save folds past 30 gotchas, and long titles run to about 90 bytes.
+    title = "Trap {n:02d} " + "x" * 82
+    many = "".join(f"- **{title.format(n=n)}** Fix.\n" for n in range(30))
+    write_memory(repo, "gotchas.md", "# Gotchas\n\n" + many)
+
+    context = hook_json(run(repo, "subagent"), "SubagentStart")
+
+    assert "Trap 29 " in context
+    assert "more in" not in context
 
 
 def test_subagent_mode_points_at_the_file_when_titles_overflow(
@@ -1216,13 +1230,13 @@ def test_subagent_mode_points_at_the_file_when_titles_overflow(
     # A long gotchas file: not every title fits the subagent's budget.
     many = "".join(
         f"- **Trap number {n} about a long-named lane script.** Fix.\n"
-        for n in range(64)
+        for n in range(120)
     )
     write_memory(repo, "gotchas.md", "# Gotchas\n\n" + many)
 
     context = hook_json(run(repo, "subagent"), "SubagentStart")
 
-    assert len(context) < 1500
+    assert len(context) < 3200
     assert "Trap number 0 " in context
     assert "more in .memories/gotchas.md" in context
 

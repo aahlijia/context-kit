@@ -200,12 +200,13 @@ titles() {
 }
 
 # Subagents start without the digest, and most failed tool calls happen in
-# them. Hand each one the gotcha titles, as many as fit in ~1,300 bytes.
+# them. Hand each one the gotcha titles, as many as fit in 3,000 bytes:
+# enough for most files at the fold limit of 30.
 subagent_gotchas() {
     [ -n "$dir" ] && [ -f "$dir/gotchas.md" ] || exit 0
     file="${dir#"$repo"/}/gotchas.md"
     list="$(titles | LC_ALL=C awk -F '\t' -v file="$file" '
-        { line = "- " $2; if (!more && used + length(line) < 1300) { print line; used += length(line) + 1 } else more++ }
+        { line = "- " $2; if (!more && used + length(line) < 3000) { print line; used += length(line) + 1 } else more++ }
         END { if (more) print more " more in " file }')"
     [ -z "$list" ] && exit 0
     hook_reply SubagentStart "[context-kit] Known traps in this repo (details in $file):

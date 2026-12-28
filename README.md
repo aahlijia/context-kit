@@ -178,7 +178,7 @@ memory it prints nothing.
 
 Subagents never see that digest, and they're where most failed tool
 calls happen. So a SubagentStart hook hands each one the gotcha titles,
-as many as fit in about 1,300 characters, plus a count of the rest. In a
+as many as fit in about 3,000 characters, plus a count of the rest. In a
 repo with no gotchas it prints nothing.
 
 A title only helps if Claude connects it to what's going wrong. So when
