@@ -1,6 +1,7 @@
 # Source talks: kept locally, not published (third-party transcripts).
 transcripts/
 
+.dev/
 .DS_Store
 __pycache__/
 .venv/
