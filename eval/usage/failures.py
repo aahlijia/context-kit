@@ -32,8 +32,10 @@ sys.path.insert(0, str(HERE.parents[1] / "scripts"))
 import dream_digest as dd  # noqa: E402
 import kit_events as k  # noqa: E402
 
-TARGET_CHARS = 300
-ERROR_CHARS = 600
+# Long enough for any error seen (longest 10,779): recurrence.py searches this
+# text, and a cut at 600 once hid 58 of 82 glob failures.
+TARGET_CHARS = 4000
+ERROR_CHARS = 20000
 SHOWN_CHARS = 30000
 LOAD_SKILL = "/skills/load"
 # kit_events.records skips system records, which carry compaction marks
@@ -230,7 +232,8 @@ def selftest() -> None:
                             "type": "tool_result",
                             "tool_use_id": "t1",
                             "is_error": True,
-                            "content": "zsh: no matches found: *.x",
+                            "content": "x" * 5000
+                            + "zsh: no matches found: *.x",
                         },
                         {
                             "type": "tool_result",
