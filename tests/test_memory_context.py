@@ -1180,6 +1180,28 @@ def test_audit_says_when_the_user_has_no_claude_md(repo: Path) -> None:
     assert "USER CLAUDE.md: none\n" in run(repo, "audit")
 
 
+# --- The purpose line ---------------------------------------------------
+
+
+def test_load_takes_the_purpose_from_a_nested_claude_md(repo: Path) -> None:
+    write_memory(repo, "gotchas.md", "# Gotchas\n")
+    (repo / ".claude").mkdir(exist_ok=True)
+    (repo / ".claude" / "CLAUDE.md").write_text("# Kit\n\nA memory plugin.\n")
+    (repo / "README.md").write_text("Something else.\n")
+
+    assert "PURPOSE: A memory plugin.\n" in run(repo, "load")
+
+
+def test_load_skips_html_when_it_looks_for_the_purpose(repo: Path) -> None:
+    write_memory(repo, "gotchas.md", "# Gotchas\n")
+    (repo / "README.md").write_text(
+        '<h1 align="center">\n  <img alt="kit" src="logo.svg">\n</h1>\n\n'
+        "A memory plugin.\n"
+    )
+
+    assert "PURPOSE: A memory plugin.\n" in run(repo, "load")
+
+
 # --- Gotchas for subagents, and recall on failure ----------------------
 
 TRAPS = (

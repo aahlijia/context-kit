@@ -175,10 +175,11 @@ newer_handoff() {
 }
 
 # One line of purpose, so /load never has to Read CLAUDE.md or the README
-# just to label the brief: the first non-heading, non-blank line.
+# just to label the brief: the first line that isn't blank, a heading, an
+# import, a quote or HTML.
 purpose() {
-    for f in "$repo/CLAUDE.md" "$repo/README.md"; do
-        line="$(grep -v -m1 -e '^#' -e '^[[:space:]]*$' -e '^@' -e '^>' "$f" 2>/dev/null | cut -c1-160)"
+    for f in "$repo/CLAUDE.md" "$repo/.claude/CLAUDE.md" "$repo/README.md"; do
+        line="$(grep -v -m1 -e '^#' -e '^[[:space:]]*$' -e '^@' -e '^>' -e '^[[:space:]]*<' "$f" 2>/dev/null | cut -c1-160)"
         if [ -n "$line" ]; then echo "$line"; return; fi
     done
 }
