@@ -22,7 +22,7 @@
 #   subagent gotcha titles as SubagentStart hook JSON (silent when none):
 #           subagents never see the SessionStart digest
 #   recall  read a PostToolUseFailure event on stdin and reply with each
-#           gotcha whose "Match: `text`" line appears in its error
+#           gotcha whose "Match: `text`" line appears at the end of its error
 #   browse  build the read-only HTML page of every memory and open it
 #
 # Plain bash 3.2 (stock macOS). Never fails loudly: a hook that errors
@@ -287,6 +287,9 @@ hook_reply() {
 # The gotchas, archived ones included, whose Match line names text found
 # in a failed tool call's error. Both sides stay JSON-escaped: the error is
 # cut from the raw event, and each Match text is escaped the same way.
+# Only the error's last 1,000 bytes count, and output that shows a gotcha is
+# skipped: a command that prints a file and then fails is not the trap.
+# shortcut: an error with more output after it than that is missed.
 recall() {
     [ -n "$dir" ] || exit 0
     set -- "$dir"/gotchas*.md
@@ -324,6 +327,11 @@ recall() {
             }
             return ""
         }
+        # The part of an error worth searching, "" when it shows a gotcha.
+        function failed_part(e) {
+            if (e ~ /gotchas[A-Za-z0-9_-]*\.md|Match: *`/) return ""
+            return length(e) > 1000 ? substr(e, length(e) - 999) : e
+        }
         function flush() {
             if (body != "" && hit && shown < 3) {
                 print substr(body, 1, 800); shown++
@@ -332,7 +340,7 @@ recall() {
             body = ""; hit = 0
         }
         FILENAME == "-" { raw = raw $0; next }
-        FNR == 1 { flush(); if (err == "") err = error_of(raw); if (err == "") exit }
+        FNR == 1 { flush(); if (err == "") err = failed_part(error_of(raw)); if (err == "") exit }
         /^- / { flush(); body = $0; next }
         body != "" && /^[[:space:]]+Match:/ {
             line = $0

@@ -1390,6 +1390,47 @@ def test_recall_ignores_match_text_outside_the_error(repo: Path) -> None:
     assert run(repo, "recall", stdin=event) == ""
 
 
+def test_recall_ignores_text_a_command_printed_before_failing(
+    repo: Path,
+) -> None:
+    """All of recall's first 4 hits in real use matched printed files."""
+    write_memory(repo, "gotchas.md", TRAPS)
+    script = 'die "No space left on device"\n' + "echo building\n" * 100
+
+    event = failure_event(f"Exit code 1\n{script}ls: x: No such file")
+
+    assert run(repo, "recall", stdin=event) == ""
+
+
+def test_recall_finds_an_error_at_the_end_of_long_output(repo: Path) -> None:
+    write_memory(repo, "gotchas.md", TRAPS)
+    log = "echo building\n" * 500 + "No space left on device\n" + "x" * 700
+
+    context = hook_json(
+        run(repo, "recall", stdin=failure_event(log)), "PostToolUseFailure"
+    )
+
+    assert "Disk fills from scratch output" in context
+
+
+@pytest.mark.parametrize(
+    "printed",
+    [
+        ".memories/gotchas.md:4:  Match: `No space left on device`",
+        "  Match: `No space left on device`",
+        ".memories/gotchas-archive.md:9:- No space left on device, twice",
+    ],
+)
+def test_recall_ignores_a_gotcha_being_printed(
+    repo: Path, printed: str
+) -> None:
+    write_memory(repo, "gotchas.md", TRAPS)
+
+    event = failure_event(f"Exit code 1\n{printed}")
+
+    assert run(repo, "recall", stdin=event) == ""
+
+
 def test_recall_works_in_a_path_with_spaces(tmp_path: Path) -> None:
     spaced = tmp_path / "my project"
     spaced.mkdir()

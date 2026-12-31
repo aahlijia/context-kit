@@ -187,6 +187,9 @@ line like ``Match: `No space left on device` `` under it. When a tool
 call fails with that text, in the main session or a subagent, a
 PostToolUseFailure hook puts the whole gotcha right next to the error.
 It reads archived gotcha files (`gotchas-archive.md` and friends) too.
+Only the last 1,000 characters of the error count, and output
+that shows a gotcha file is skipped, so printing a script and then
+failing rarely sets it off.
 A call that another hook blocks doesn't count as a failure, so those
 never trigger it.
 

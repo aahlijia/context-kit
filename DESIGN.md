@@ -353,7 +353,16 @@ event's `error`. Up to 3, each cut at 800 bytes. Plain substring match,
 case-sensitive, no regex: the text is copied from a real error, and a
 regex written from memory would miss more than it caught. It searches
 the error only, not the command, so a gotcha doesn't fire just because
-a command mentions it. Bash has no JSON parser, so the script cuts the
+a command mentions it.
+
+It searches only the last 1,000 bytes of that error, and it skips output
+that shows a gotcha. The first 4 hits in my own repos were all false
+alarms: a command printed a script or the gotchas file, then failed on
+something else, and the text was in what it printed. The numpy, Pillow,
+C# and glob errors I checked all sat within 700 characters of the end.
+This does miss an error with a lot of output after it. I'll take that
+trade, because the wrong gotcha next to an error sends Claude the wrong
+way. Bash has no JSON parser, so the script cuts the
 error out of the raw event and escapes each Match text the same way
 before comparing. This hook never sees a call that a PreToolUse hook
 denied; those only show up in the transcript.
