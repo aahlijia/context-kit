@@ -35,6 +35,8 @@ PERIODS = (
     ("ck 0.1.8", "2026-12-16T11:48:51Z"),
     # Only /dream changed, so this is the 0.1.9 tag time.
     ("ck 0.1.9-0.1.11", "2026-12-22T12:32:33Z"),
+    # First subagent that got up to 3,000 bytes of titles.
+    ("ck 0.1.12-0.1.15", "2026-12-28T11:43:52Z"),
 )
 LONG_HOURS = 6
 CHARS_PER_TOKEN = 4
@@ -140,6 +142,7 @@ def selftest() -> None:
     assert period_of("2026-12-11T00:00:00Z") == "ck 0.1.4-0.1.5"
     assert period_of("2026-12-15T00:00:00Z") == "ck 0.1.6-0.1.7"
     assert period_of("2026-12-23T00:00:00Z") == "ck 0.1.9-0.1.11"
+    assert period_of("2026-12-29T00:00:00Z") == "ck 0.1.12-0.1.15"
     saves = [
         {"repo": "a", "time": "2026-12-01T00:00:00Z"},
         {"repo": "b", "time": "2026-12-02T00:00:00Z"},
